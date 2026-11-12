@@ -5,7 +5,7 @@ import { RegistrationForm } from "@/components/common/registration-form"
 export default function RegisterPage() {
   return (
     <main className="min-h-svh px-4 py-8 sm:px-6 lg:py-12">
-      <div className="mx-auto grid max-w-7xl gap-10">
+      {/* <div className="mx-auto grid max-w-7xl gap-10">
         <header className="flex items-center justify-center gap-3 text-center">
           <div className="relative z-10 flex items-center gap-3">
             <Image
@@ -26,7 +26,7 @@ export default function RegisterPage() {
           </div>
         </header>
         <RegistrationForm />
-      </div>
+      </div> */}
     </main>
   )
 }

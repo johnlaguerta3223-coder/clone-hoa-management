@@ -1,0 +1,31 @@
+mutation SeedDatabase @transaction {
+  school_insertMany(data: [
+    { name: "Central High", districtName: "District 1", address: "123 Main St", contactEmail: "admin@central.edu" },
+    { name: "West Valley Middle", districtName: "District 1", address: "456 Oak Ave", contactEmail: "info@wvmiddle.edu" }
+  ])
+  
+  counselor_insertMany(data: [
+    { name: "Alice Smith", email: "asmith@school.edu", department: "Guidance", officeLocation: "Room 101" },
+    { name: "Bob Jones", email: "bjones@school.edu", department: "Psychology", officeLocation: "Room 102" }
+  ])
+  
+  student_insertMany(data: [
+    { name: "John Doe", email: "john@student.edu", gradeLevel: 9, studentId: "S001" },
+    { name: "Jane Roe", email: "jane@student.edu", gradeLevel: 10, studentId: "S002" },
+    { name: "Sam Brown", email: "sam@student.edu", gradeLevel: 11, studentId: "S003" }
+  ])
+  
+  wellnessEntry_insertMany(data: [
+    { student: { id: "00000000-0000-0000-0000-000000000001" }, timestamp: "2023-10-01T08:00:00Z", moodScore: 8, stressLevel: 3, notes: "Feeling good", tags: ["positive", "morning"] },
+    { student: { id: "00000000-0000-0000-0000-000000000002" }, timestamp: "2023-10-01T09:00:00Z", moodScore: 5, stressLevel: 7, notes: "A bit overwhelmed", tags: ["anxious", "exam"] }
+  ])
+
+  alert_insertMany(data: [
+    { student: { id: "00000000-0000-0000-0000-000000000001" }, counselor: { id: "00000000-0000-0000-0000-000000000001" }, triggerDate: "2023-10-01T12:00:00Z", severityLevel: "LOW", resolvedStatus: false, counselorNotes: "Follow up needed" }
+  ])
+
+  wellnessTip_insertMany(data: [
+    { title: "Deep Breathing", content: "Inhale for 4 seconds, hold for 4, exhale for 4.", category: "Mindfulness", externalLink: "https://wellness.org/breath" },
+    { title: "Hydration", content: "Drink 8 glasses of water daily.", category: "Physical", externalLink: "https://health.gov/water" }
+  ])
+}

@@ -1,0 +1,47 @@
+type School @table {
+  name: String!
+  districtName: String!
+  address: String
+  contactEmail: String
+}
+
+type Student @table {
+  name: String!
+  email: String!
+  gradeLevel: Int!
+  studentId: String
+  school: School
+  counselor: Counselor
+}
+
+type Counselor @table {
+  name: String!
+  email: String!
+  department: String
+  officeLocation: String
+}
+
+type WellnessEntry @table {
+  student: Student!
+  timestamp: Timestamp!
+  moodScore: Int!
+  stressLevel: Int!
+  notes: String
+  tags: [String]
+}
+
+type Alert @table {
+  student: Student!
+  counselor: Counselor
+  triggerDate: Timestamp!
+  severityLevel: String!
+  resolvedStatus: Boolean
+  counselorNotes: String
+}
+
+type WellnessTip @table {
+  title: String!
+  content: String!
+  category: String!
+  externalLink: String
+}

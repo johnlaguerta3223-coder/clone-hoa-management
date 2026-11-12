@@ -1,0 +1,163 @@
+mutation CreateStudentData($name: String!, $email: String!, $gradeLevel: Int!) @auth(level: USER) {
+  student_insert(data: { name: $name, email: $email, gradeLevel: $gradeLevel })
+}
+
+mutation UpdateStudentGrade($id: UUID!, $newGrade: Int!) @auth(level: USER) {
+  student_update(key: { id: $id }, data: { gradeLevel: $newGrade })
+}
+
+mutation DeleteStudent($id: UUID!) @auth(level: USER) {
+  student_delete(key: { id: $id })
+}
+
+query GetStudent($id: UUID!) @auth(level: USER) {
+  student(id: $id) {
+    name
+    email
+    gradeLevel
+  }
+}
+
+query ListStudents @auth(level: USER) {
+  students {
+    name
+    email
+    gradeLevel
+  }
+}
+
+mutation CreateSchoolData($name: String!, $district: String!) @auth(level: PUBLIC, insecureReason: "Schools are public entities.") {
+  school_insert(data: { name: $name, districtName: $district })
+}
+
+mutation UpdateSchoolAddress($id: UUID!, $address: String!) @auth(level: PUBLIC, insecureReason: "School information is public.") {
+  school_update(key: { id: $id }, data: { address: $address })
+}
+
+mutation DeleteSchool($id: UUID!) @auth(level: PUBLIC, insecureReason: "Removing school entries is managed by admins.") {
+  school_delete(key: { id: $id })
+}
+
+query GetSchool($id: UUID!) @auth(level: PUBLIC, insecureReason: "School information is public.") {
+  school(id: $id) {
+    name
+    districtName
+    address
+  }
+}
+
+query ListSchools @auth(level: PUBLIC, insecureReason: "School list is public.") {
+  schools {
+    name
+    districtName
+  }
+}
+
+mutation CreateCounselor($name: String!, $email: String!) @auth(level: USER) {
+  counselor_insert(data: { name: $name, email: $email })
+}
+
+mutation UpdateCounselorOffice($id: UUID!, $location: String!) @auth(level: USER) {
+  counselor_update(key: { id: $id }, data: { officeLocation: $location })
+}
+
+mutation DeleteCounselor($id: UUID!) @auth(level: USER) {
+  counselor_delete(key: { id: $id })
+}
+
+query GetCounselor($id: UUID!) @auth(level: USER) {
+  counselor(id: $id) {
+    name
+    email
+    officeLocation
+  }
+}
+
+query ListCounselors @auth(level: USER) {
+  counselors {
+    name
+    email
+  }
+}
+
+mutation CreateWellnessEntry($studentId: UUID!, $mood: Int!, $stress: Int!) @auth(level: USER) {
+  wellnessEntry_insert(data: { studentId: $studentId, moodScore: $mood, stressLevel: $stress, timestamp_expr: "request.time" })
+}
+
+mutation UpdateWellnessNotes($id: UUID!, $notes: String!) @auth(level: USER) {
+  wellnessEntry_update(key: { id: $id }, data: { notes: $notes })
+}
+
+mutation DeleteWellnessEntry($id: UUID!) @auth(level: USER) {
+  wellnessEntry_delete(key: { id: $id })
+}
+
+query GetWellnessEntry($id: UUID!) @auth(level: USER) {
+  wellnessEntry(id: $id) {
+    moodScore
+    stressLevel
+    notes
+  }
+}
+
+query ListWellnessEntries @auth(level: USER) {
+  wellnessEntries {
+    timestamp
+    moodScore
+    stressLevel
+  }
+}
+
+mutation CreateAlert($studentId: UUID!, $severity: String!) @auth(level: USER) {
+  alert_insert(data: { studentId: $studentId, severityLevel: $severity, triggerDate_expr: "request.time" })
+}
+
+mutation ResolveAlert($id: UUID!, $notes: String!) @auth(level: USER) {
+  alert_update(key: { id: $id }, data: { resolvedStatus: true, counselorNotes: $notes })
+}
+
+mutation DeleteAlert($id: UUID!) @auth(level: USER) {
+  alert_delete(key: { id: $id })
+}
+
+query GetAlert($id: UUID!) @auth(level: USER) {
+  alert(id: $id) {
+    severityLevel
+    resolvedStatus
+    counselorNotes
+  }
+}
+
+query ListAlerts @auth(level: USER) {
+  alerts {
+    severityLevel
+    triggerDate
+  }
+}
+
+mutation CreateWellnessTip($title: String!, $content: String!, $category: String!) @auth(level: PUBLIC, insecureReason: "Tips are meant for general public access.") {
+  wellnessTip_insert(data: { title: $title, content: $content, category: $category })
+}
+
+mutation UpdateWellnessTip($id: UUID!, $link: String!) @auth(level: PUBLIC, insecureReason: "Updating public tips.") {
+  wellnessTip_update(key: { id: $id }, data: { externalLink: $link })
+}
+
+mutation DeleteWellnessTip($id: UUID!) @auth(level: PUBLIC, insecureReason: "Managing public content.") {
+  wellnessTip_delete(key: { id: $id })
+}
+
+query GetWellnessTip($id: UUID!) @auth(level: PUBLIC, insecureReason: "Tips are public.") {
+  wellnessTip(id: $id) {
+    title
+    content
+    category
+  }
+}
+
+query ListWellnessTips @auth(level: PUBLIC, insecureReason: "Tips are public.") {
+  wellnessTips {
+    title
+    category
+  }
+}

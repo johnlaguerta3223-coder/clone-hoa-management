@@ -3,7 +3,7 @@ import { ChangePasswordForm } from "@/components/common/change-password-form"
 import Image from "next/image"
 
 export const metadata: Metadata = {
-  title: "Change password | Student Wellbeing",
+  title: "Change password | UHVHAI HOA Management System",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 }
@@ -19,22 +19,21 @@ export default async function Page({
       <section className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl sm:p-8">
         <div className="relative z-10 flex items-center gap-3">
           <Image
-            src="/logo.jpg"
-            alt="Student Wellbeing logo"
+            src="/logo.svg"
+            alt="UHVHAI logo"
             width={70}
             height={70}
-            className="rounded-full object-cover shadow-sm border-4 border-primary"
+            className="rounded-full border-4 border-primary object-cover shadow-sm"
             draggable={false}
           />
           <div className="flex flex-col items-start">
-            <p className="text-md font-semibold">St. Agnes Academy of Caloocan</p>
-            <p className="-mt-1 text-2xl font-bold uppercase">Student Wellbeing</p>
-            <p className="-mt-2 text-muted-foreground text-lg">
-              Management System
+            <p className="text-2xl font-bold uppercase">UHVHAI</p>
+            <p className="text-sm text-muted-foreground">
+              HOA Management System
             </p>
           </div>
         </div>
-        <h1 className="mb-2 text-2xl font-semibold mt-6">Change password</h1>
+        <h1 className="mt-6 mb-2 text-2xl font-semibold">Change password</h1>
         <p className="mb-6 text-sm text-muted-foreground">
           Choose a new password for your account.
         </p>

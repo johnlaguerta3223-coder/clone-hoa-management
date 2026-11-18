@@ -1,6 +1,7 @@
 "use client"
 
 import { formatDateField } from "@/lib/date-format"
+import { DataTableSkeleton } from "@/components/layout/data-table/datatable-skeleton"
 
 import { DisplayValue } from "@/components/ui/display-value"
 import { useId, useState, type ReactNode } from "react"
@@ -52,6 +53,8 @@ export function DataTable<TData>({
   emptyMessage = "No matching records.",
   pageSize = 10,
   toolbarActions,
+  onRowClick,
+  loading = false,
 }: {
   columns: ColumnDef<TData>[]
   data: TData[]
@@ -59,6 +62,8 @@ export function DataTable<TData>({
   emptyMessage?: string
   pageSize?: number
   toolbarActions?: ReactNode
+  onRowClick?: (row: TData) => void
+  loading?: boolean
 }) {
   const pageSizeId = useId()
   const [sorting, setSorting] = useState<SortingState>([])
@@ -92,6 +97,9 @@ export function DataTable<TData>({
   const pageSizes = [
     ...new Set([5, 10, 20, 30, 50, 100, pagination.pageSize]),
   ].sort((a, b) => a - b)
+  if (loading) {
+    return <DataTableSkeleton columns={Math.max(1, columns.length)} />
+  }
   return (
     <div className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -200,7 +208,21 @@ export function DataTable<TData>({
             {table.getRowModel().rows.map((row) => (
               <li
                 key={row.id}
-                className="min-w-0 rounded-lg border bg-card p-4 shadow-sm"
+                onClick={(event) => {
+                  if (!onRowClick) return
+                  const target = event.target as HTMLElement | null
+                  if (
+                    target?.closest(
+                      'button, a, input, select, textarea, [role="menuitem"], [data-slot="dropdown-menu-trigger"]'
+                    )
+                  ) {
+                    return
+                  }
+                  onRowClick(row.original)
+                }}
+                className={`min-w-0 rounded-lg border bg-card p-4 shadow-sm ${
+                  onRowClick ? "cursor-pointer transition-colors hover:bg-muted/50" : ""
+                }`}
               >
                 <dl className="divide-y">
                   {row.getVisibleCells().map((cell) => {
@@ -316,10 +338,30 @@ export function DataTable<TData>({
           <TableBody>
             {table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow
+                  key={row.id}
+                  onClick={(event) => {
+                    if (!onRowClick) return
+                    const target = event.target as HTMLElement | null
+                    if (
+                      target?.closest(
+                        'button, a, input, select, textarea, [role="menuitem"], [data-slot="dropdown-menu-trigger"]'
+                      )
+                    ) {
+                      return
+                    }
+                    onRowClick(row.original)
+                  }}
+                  className={onRowClick ? "cursor-pointer" : undefined}
+                >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
+                      onClick={
+                        cell.column.id === "actions"
+                          ? (event) => event.stopPropagation()
+                          : undefined
+                      }
                       className={
                         cell.column.id === "actions"
                           ? "sticky right-0 z-10 w-28 min-w-28 bg-card shadow-[-1px_0_0_var(--border)]"

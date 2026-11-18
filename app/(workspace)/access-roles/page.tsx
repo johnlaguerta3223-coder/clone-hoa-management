@@ -1,9 +1,10 @@
 import { PermissionMatrix } from "@/app/(workspace)/access-roles/permission-matrix"
-
+import { ensureAccessPermissionsSeeded } from "@/lib/access-permissions-data"
 import { requirePageAccess } from "@/lib/session"
 
 export default async function AccessRolesPage() {
   const session = await requirePageAccess("manageAccessRoles")
+  const { matrix } = await ensureAccessPermissionsSeeded(session.userId)
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6">
@@ -13,16 +14,7 @@ export default async function AccessRolesPage() {
           The central permission matrix used by protected pages and navigation.
         </p>
       </div>
-      <PermissionMatrix />
-      {/*
-        <CardHeader>
-          <CardTitle>Roles 1–5</CardTitle>
-          <CardDescription>Only role 1 can open this page.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <PermissionTable />
-        </CardContent>
-      */}
+      <PermissionMatrix initialMatrix={matrix} />
     </div>
   )
 }

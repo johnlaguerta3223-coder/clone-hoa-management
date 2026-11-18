@@ -1,0 +1,697 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import {
+  AlertCircle,
+  CheckCircle2,
+  CirclePlus,
+  Clock,
+  CreditCard,
+  Filter,
+  MoreHorizontal,
+  Pencil,
+} from "lucide-react"
+import { type ColumnDef } from "@tanstack/react-table"
+import { DataTable } from "@/components/layout/data-table/datatable"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { DisplayValue } from "@/components/ui/display-value"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  CreatePaymentForm,
+  EditPaymentDialog,
+  PaymentLogsList,
+} from "@/app/(workspace)/residence/client"
+import { formatRemittanceDate } from "@/app/(workspace)/payment-record/client"
+import type { AccessRole, PageActionPermissions } from "@/lib/access-control"
+import {
+  PERMISSION_ACTION_MONTHS,
+  type ResidencePaymentRecord,
+  type ResidenceRecord,
+} from "@/lib/workspace"
+
+type CollectorResidenceStatus = "Not Paid" | "Pending Approval" | "Paid"
+
+type CollectorResidenceRow = ResidenceRecord & {
+  collection_status: CollectorResidenceStatus
+  latest_payment: ResidencePaymentRecord | null
+  matching_payments: ResidencePaymentRecord[]
+}
+
+function doesPaymentCoverMonth(
+  payment: ResidencePaymentRecord,
+  selectedMonth: string
+): boolean {
+  if (!selectedMonth || selectedMonth === "all") return true
+  const period = payment.applicable_period || ""
+  if (period.toLowerCase().includes(selectedMonth.toLowerCase())) return true
+
+  const months = PERMISSION_ACTION_MONTHS as readonly string[]
+  const fromIdx = payment.period_from ? months.indexOf(payment.period_from) : -1
+  const toIdx = payment.period_to ? months.indexOf(payment.period_to) : -1
+  const targetIdx = months.indexOf(selectedMonth)
+  if (fromIdx >= 0 && toIdx >= 0 && targetIdx >= 0) {
+    const start = Math.min(fromIdx, toIdx)
+    const end = Math.max(fromIdx, toIdx)
+    return targetIdx >= start && targetIdx <= end
+  }
+  return false
+}
+
+export function CollectorPaymentsClient({
+  residences,
+  currentRole,
+  permissions,
+}: {
+  residences: ResidenceRecord[]
+  currentRole: AccessRole
+  permissions: PageActionPermissions
+}) {
+  const router = useRouter()
+  const [periodFilter, setPeriodFilter] = useState<string>("all")
+  const [activeTab, setActiveTab] = useState<string>("unpaid")
+  const [paymentModalResidenceId, setPaymentModalResidenceId] = useState<
+    string | null
+  >(null)
+  const [showCreatePaymentAside, setShowCreatePaymentAside] = useState(true)
+  const [editingPayment, setEditingPayment] = useState<{
+    residenceId: string
+    payment: ResidencePaymentRecord
+  } | null>(null)
+
+  const rows = useMemo<CollectorResidenceRow[]>(() => {
+    return residences.map((res) => {
+      const allPayments = [...(res.payments ?? [])].sort(
+        (a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)
+      )
+      const matchingPayments = allPayments.filter((p) =>
+        doesPaymentCoverMonth(p, periodFilter)
+      )
+      const hasPaid = matchingPayments.some((p) => p.status === "Paid")
+      const hasPending = matchingPayments.some((p) => p.status === "Pending")
+
+      let collection_status: CollectorResidenceStatus = "Not Paid"
+      if (hasPaid) {
+        collection_status = "Paid"
+      } else if (hasPending) {
+        collection_status = "Pending Approval"
+      }
+
+      return {
+        ...res,
+        collection_status,
+        latest_payment: matchingPayments[0] ?? allPayments[0] ?? null,
+        matching_payments: matchingPayments,
+      }
+    })
+  }, [residences, periodFilter])
+
+  const unpaidRows = useMemo(
+    () => rows.filter((r) => r.collection_status === "Not Paid"),
+    [rows]
+  )
+  const pendingRows = useMemo(
+    () => rows.filter((r) => r.collection_status === "Pending Approval"),
+    [rows]
+  )
+  const paidRows = useMemo(
+    () => rows.filter((r) => r.collection_status === "Paid"),
+    [rows]
+  )
+
+  const paymentModalResidence = useMemo(
+    () => residences.find((item) => item.id === paymentModalResidenceId) ?? null,
+    [residences, paymentModalResidenceId]
+  )
+
+  const columns: ColumnDef<CollectorResidenceRow>[] = [
+    {
+      accessorKey: "registration_no",
+      header: "DSHUD Reg. No.",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs font-semibold text-foreground">
+          {row.original.registration_no}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "last_name",
+      header: "SURNAME",
+      cell: ({ row }) => (
+        <span className="font-semibold text-foreground">
+          <DisplayValue value={row.original.last_name || row.original.name} />
+        </span>
+      ),
+    },
+    {
+      accessorKey: "first_name",
+      header: "FIRST NAME",
+      cell: ({ row }) => <DisplayValue value={row.original.first_name} />,
+    },
+    {
+      accessorKey: "street",
+      header: "STREET",
+      cell: ({ row }) => <DisplayValue value={row.original.street} />,
+    },
+    {
+      accessorKey: "house_number",
+      header: "#",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          <DisplayValue value={row.original.house_number} />
+        </span>
+      ),
+    },
+    {
+      accessorKey: "blk",
+      header: "Blk",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          <DisplayValue value={row.original.blk} />
+        </span>
+      ),
+    },
+    {
+      accessorKey: "lot",
+      header: "Lot",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          <DisplayValue value={row.original.lot} />
+        </span>
+      ),
+    },
+    {
+      accessorKey: "collection_status",
+      header: "PAYMENT STATUS",
+      cell: ({ row }) => {
+        const status = row.original.collection_status
+        if (status === "Not Paid") {
+          return (
+            <Badge
+              variant="outline"
+              className="gap-1 border-red-200 bg-red-50/70 text-red-700"
+            >
+              <AlertCircle className="size-3" />
+              Not Paid
+            </Badge>
+          )
+        }
+        if (status === "Pending Approval") {
+          return (
+            <Badge
+              variant="outline"
+              className="gap-1 border-amber-300 bg-amber-50/80 text-amber-800"
+            >
+              <Clock className="size-3" />
+              Pending (Admin Approval)
+            </Badge>
+          )
+        }
+        return (
+          <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
+            <CheckCircle2 className="size-3" />
+            Paid
+          </Badge>
+        )
+      },
+    },
+    {
+      id: "latest_payment",
+      header: "LATEST RECORD",
+      cell: ({ row }) => {
+        const latest = row.original.latest_payment
+        if (!latest) {
+          return (
+            <span className="text-xs text-muted-foreground">
+              No payments yet
+            </span>
+          )
+        }
+        return (
+          <div className="flex flex-col text-xs">
+            <span className="font-mono font-medium text-foreground">
+              OR #{latest.reference_no} • ₱
+              {Number(latest.amount || 0).toLocaleString()}
+            </span>
+            <span className="text-muted-foreground">
+              {latest.applicable_period ||
+                formatRemittanceDate(latest.paid_at, latest.created_at)}
+            </span>
+          </div>
+        )
+      },
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      enableHiding: false,
+      cell: ({ row }) => {
+        const record = row.original
+        return (
+          <div
+            className="flex items-center gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {permissions.canAdd ? (
+              <Button
+                type="button"
+                size="xs"
+                variant={
+                  record.collection_status === "Not Paid" ? "default" : "outline"
+                }
+                className="gap-1"
+                onClick={() => {
+                  setPaymentModalResidenceId(record.id)
+                  setShowCreatePaymentAside(true)
+                }}
+              >
+                <CreditCard className="size-3.5" />
+                Payment record
+              </Button>
+            ) : null}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="h-8 w-8 p-0">
+                  <span className="sr-only">Open menu</span>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => {
+                    setPaymentModalResidenceId(record.id)
+                    setShowCreatePaymentAside(permissions.canAdd)
+                  }}
+                >
+                  <CreditCard className="mr-2 size-4" />
+                  Payment record (Pending)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )
+      },
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-red-700">
+              Unpaid Residences
+            </p>
+            <AlertCircle className="size-4 text-red-600" />
+          </div>
+          <p className="mt-1 text-2xl font-bold text-red-700">
+            {unpaidRows.length}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {periodFilter === "all"
+              ? "Residences with no paid dues recorded"
+              : `No paid record for ${periodFilter}`}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-amber-800">
+              Pending Approval
+            </p>
+            <Clock className="size-4 text-amber-600" />
+          </div>
+          <p className="mt-1 text-2xl font-bold text-amber-700">
+            {pendingRows.length}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Collected payments awaiting Admin approval
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-emerald-800">
+              Paid Residences
+            </p>
+            <CheckCircle2 className="size-4 text-emerald-600" />
+          </div>
+          <p className="mt-1 text-2xl font-bold text-emerald-700">
+            {paidRows.length}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Verified paid residences
+          </p>
+        </div>
+      </div>
+
+      {/* Period Filter Bar */}
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-3.5">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Filter className="size-3.5" />
+            Check Dues Period
+          </div>
+
+          <div className="grid gap-1">
+            <Label className="text-[11px] text-muted-foreground">
+              Applicable Month / Period
+            </Label>
+            <select
+              value={periodFilter}
+              onChange={(e) => setPeriodFilter(e.target.value)}
+              className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring"
+            >
+              <option value="all">All Periods (Any Payment)</option>
+              {PERMISSION_ACTION_MONTHS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {periodFilter !== "all" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => setPeriodFilter("all")}
+            >
+              Reset Period
+            </Button>
+          ) : null}
+        </div>
+
+        <Badge variant="outline" className="text-xs">
+          Collector records are submitted as Pending for Admin approval
+        </Badge>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1">
+          <TabsTrigger value="unpaid" className="gap-1.5 text-xs sm:text-sm">
+            Not Paid
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {unpaidRows.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="pending" className="gap-1.5 text-xs sm:text-sm">
+            Pending Approval
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {pendingRows.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="paid" className="gap-1.5 text-xs sm:text-sm">
+            Paid
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {paidRows.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="all" className="gap-1.5 text-xs sm:text-sm">
+            All Residences
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {rows.length}
+            </Badge>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="unpaid" className="mt-4">
+          <DataTable
+            columns={columns}
+            data={unpaidRows}
+            onRowClick={(row) => {
+              setPaymentModalResidenceId(row.id)
+              setShowCreatePaymentAside(permissions.canAdd)
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="pending" className="mt-4">
+          <DataTable
+            columns={columns}
+            data={pendingRows}
+            onRowClick={(row) => {
+              setPaymentModalResidenceId(row.id)
+              setShowCreatePaymentAside(permissions.canAdd)
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="paid" className="mt-4">
+          <DataTable
+            columns={columns}
+            data={paidRows}
+            onRowClick={(row) => {
+              setPaymentModalResidenceId(row.id)
+              setShowCreatePaymentAside(false)
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="all" className="mt-4">
+          <DataTable
+            columns={columns}
+            data={rows}
+            onRowClick={(row) => {
+              setPaymentModalResidenceId(row.id)
+              setShowCreatePaymentAside(permissions.canAdd)
+            }}
+          />
+        </TabsContent>
+      </Tabs>
+
+      {/* Payment Record History + Create Payment Aside Dialog */}
+      <Dialog
+        open={Boolean(paymentModalResidence)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPaymentModalResidenceId(null)
+            setShowCreatePaymentAside(false)
+          }
+        }}
+      >
+        <DialogContent
+          className={
+            showCreatePaymentAside
+              ? "sm:max-w-4xl max-h-[90vh] overflow-y-auto"
+              : "sm:max-w-2xl max-h-[90vh] overflow-y-auto"
+          }
+        >
+          <DialogHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+              <div>
+                <DialogTitle className="flex items-center gap-2">
+                  <CreditCard className="size-4 text-primary" />
+                  Payment Record — {paymentModalResidence?.name}
+                </DialogTitle>
+                <DialogDescription>
+                  DSHUD Reg. No. {paymentModalResidence?.registration_no} •{" "}
+                  {[
+                    paymentModalResidence?.house_number
+                      ? `#${paymentModalResidence.house_number}`
+                      : "",
+                    paymentModalResidence?.street,
+                    paymentModalResidence?.blk
+                      ? `Blk ${paymentModalResidence.blk}`
+                      : "",
+                    paymentModalResidence?.lot
+                      ? `Lot ${paymentModalResidence.lot}`
+                      : "",
+                    paymentModalResidence?.subdivision,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </DialogDescription>
+              </div>
+              {permissions.canAdd ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showCreatePaymentAside ? "outline" : "default"}
+                  onClick={() => setShowCreatePaymentAside((prev) => !prev)}
+                >
+                  <CirclePlus className="mr-1.5 size-4" />
+                  {showCreatePaymentAside ? "Hide Form" : "Create payment"}
+                </Button>
+              ) : null}
+            </div>
+          </DialogHeader>
+
+          {paymentModalResidence ? (
+            <div
+              className={
+                showCreatePaymentAside
+                  ? "grid gap-5 lg:grid-cols-[1.2fr_1fr]"
+                  : "space-y-4"
+              }
+            >
+              {/* Payment History */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    History of Payments (
+                    {paymentModalResidence.payments?.length ?? 0})
+                  </p>
+                  <Badge variant="outline">
+                    Paid Total: ₱
+                    {(paymentModalResidence.payments ?? [])
+                      .filter((p) => p.status === "Paid")
+                      .reduce((acc, item) => acc + (item.amount || 0), 0)
+                      .toLocaleString()}
+                  </Badge>
+                </div>
+
+                {!paymentModalResidence.payments ||
+                paymentModalResidence.payments.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-sm text-muted-foreground">
+                    No payment records found for this residence.
+                  </div>
+                ) : (
+                  <div className="max-h-[52vh] space-y-2.5 overflow-y-auto pr-1">
+                    {paymentModalResidence.payments.map((payment) => (
+                      <div
+                        key={payment.id}
+                        className="rounded-xl border border-border/80 bg-background p-3.5 text-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-foreground">
+                              ₱{Number(payment.amount || 0).toLocaleString()}
+                            </span>
+                            <Badge
+                              variant={
+                                payment.status === "Paid"
+                                  ? "default"
+                                  : payment.status === "Pending"
+                                    ? "outline"
+                                    : "destructive"
+                              }
+                            >
+                              {payment.status}
+                            </Badge>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              OR#: {payment.reference_no}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {formatRemittanceDate(
+                                payment.paid_at,
+                                payment.created_at
+                              )}
+                            </span>
+                            {permissions.canEdit ? (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                onClick={() =>
+                                  setEditingPayment({
+                                    residenceId: paymentModalResidence.id,
+                                    payment,
+                                  })
+                                }
+                              >
+                                <Pencil className="mr-1 size-3" />
+                                Edit
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {payment.applicable_period ? (
+                          <div className="mt-1">
+                            <Badge variant="secondary" className="text-[11px]">
+                              Applicable Period: {payment.applicable_period}
+                            </Badge>
+                          </div>
+                        ) : null}
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Description:{" "}
+                          <DisplayValue value={payment.description} />
+                        </p>
+                        {payment.notes ? (
+                          <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                            Notes: {payment.notes}
+                          </p>
+                        ) : null}
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Prepared by:{" "}
+                          <DisplayValue value={payment.added_by} />
+                        </p>
+                        <PaymentLogsList payment={payment} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Create Payment Aside */}
+              {showCreatePaymentAside && permissions.canAdd ? (
+                <aside className="rounded-xl border border-border/80 bg-muted/20 p-4">
+                  <div className="mb-3 border-b border-border/60 pb-2.5">
+                    <h4 className="text-sm font-semibold text-foreground">
+                      Record Payment (Collector)
+                    </h4>
+                    <p className="text-xs text-muted-foreground">
+                      OR # is generated automatically. Status is set to Pending
+                      for Admin approval.
+                    </p>
+                  </div>
+                  <CreatePaymentForm
+                    residenceId={paymentModalResidence.id}
+                    currentRole={currentRole}
+                    onCreated={() => {
+                      router.refresh()
+                    }}
+                  />
+                </aside>
+              ) : null}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {editingPayment ? (
+        <EditPaymentDialog
+          residenceId={editingPayment.residenceId}
+          payment={editingPayment.payment}
+          currentRole={currentRole}
+          onClose={() => setEditingPayment(null)}
+          onSaved={() => {
+            setEditingPayment(null)
+            router.refresh()
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}

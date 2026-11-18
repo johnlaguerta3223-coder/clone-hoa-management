@@ -10,12 +10,22 @@ import {
   SidebarMenuButton,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { canAccess, type AccessRole } from "@/lib/access-control"
+import {
+  canAccess,
+  type AccessRole,
+  type PermissionMatrix,
+} from "@/lib/access-control"
 import { sidebarNavigation } from "@/components/layout/sidebar/data"
-export function NavMain({ accessRole }: { accessRole: AccessRole }) {
+export function NavMain({
+  accessRole,
+  permissions,
+}: {
+  accessRole: AccessRole
+  permissions?: PermissionMatrix
+}) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
-  const navigation = sidebarNavigation(accessRole)
+  const navigation = sidebarNavigation(accessRole, permissions)
   return (
     <>
       {["Workspace", "Manage System", "Account"].map((group) => {
@@ -34,7 +44,9 @@ export function NavMain({ accessRole }: { accessRole: AccessRole }) {
             <SidebarGroupContent>
               <SidebarMenu>
                 {items
-                  .filter((item) => canAccess(accessRole, item.permission))
+                  .filter((item) =>
+                    canAccess(accessRole, item.permission, "page", permissions)
+                  )
                   .map((item) => (
                     <SidebarMenuItem className="my-1" key={item.href}>
                       <SidebarMenuButton

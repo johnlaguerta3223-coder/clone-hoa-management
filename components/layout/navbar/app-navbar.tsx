@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { NotificationMenu } from "./notification-menu"
 import { ProfileMenu } from "./profile-menu"
 import { AnimatedThemeToggler } from "@/components/layout/animated-theme-toggler"
@@ -90,8 +91,10 @@ export function AppNavbar({
               {now.toLocaleTimeString("en-PH", { timeZone: "Asia/Manila" })} PHT
             </span>
           </>
+        ) : timeUnavailable ? (
+          "Server time unavailable"
         ) : (
-          timeUnavailable ? "Server time unavailable" : "Loading Philippine date and time…"
+          <Skeleton className="inline-block h-7 w-40 align-middle" />
         )}
       </time>
       <ProfileMenu name={name} email={email} roleLabel={roleLabel} />

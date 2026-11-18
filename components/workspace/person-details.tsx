@@ -1,71 +1,60 @@
 "use client"
 
-import { formatDateField } from "@/lib/date-format"
 import { DisplayValue } from "@/components/ui/display-value"
 import { Avatar } from "@/components/workspace/avatar"
-import { profileFields } from "@/lib/profile"
 import { ACCESS_ROLES } from "@/lib/access-control"
 import { Badge } from "@/components/ui/badge"
 import { type Person } from "@/lib/workspace"
-const address = new Set(["region", "province", "city", "barangay", "street"])
+
 export function PersonDetails({ person }: { person: Person }) {
-  const groups = [
+  const details = [
+    { label: "Full name", value: person.name },
+    { label: "Username", value: person.username || "Not set" },
+    { label: "Email", value: person.email },
     {
-      title: "Personal details",
-      fields: profileFields.filter(
-        ({ key }) =>
-          !address.has(key) &&
-          !key.startsWith("mother_") &&
-          !key.startsWith("father_")
-      ),
+      label: "Access role",
+      value: `${person.role} · ${ACCESS_ROLES[person.role]}`,
     },
-    {
-      title: "Address",
-      fields: profileFields.filter(({ key }) => address.has(key)),
-    },
-    {
-      title: "Emergency contact",
-      fields: profileFields.filter(
-        ({ key }) => key.startsWith("mother_") || key.startsWith("father_")
-      ),
-    },
+    { label: "Status", value: person.active ? "Active" : "Inactive" },
+    { label: "Added by", value: person.addedBy || "System" },
+    ...(person.fullAddress
+      ? [{ label: "Address", value: person.fullAddress }]
+      : []),
   ]
+
   return (
-    <div className="mb-6 grid gap-6">
-      <div className="flex items-center gap-4 rounded-xl border p-6">
-        <Avatar name={person.name} className="size-20 text-xl" />
-        <div className="min-w-0">
-          <h3 className="text-xl font-semibold break-words">{person.name}</h3>
-          <p className="break-words text-muted-foreground">{person.email}</p>
-          <Badge className="mt-2">{ACCESS_ROLES[person.role]}</Badge>
+    <div className="grid gap-6">
+      <div className="flex items-center gap-4 rounded-xl border p-5">
+        <Avatar name={person.name} className="size-16 text-lg" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-semibold break-words">{person.name}</h3>
+          <p className="text-sm break-words text-muted-foreground">
+            {person.email}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge>{ACCESS_ROLES[person.role]}</Badge>
+            <Badge variant={person.active ? "default" : "secondary"}>
+              {person.active ? "Active" : "Inactive"}
+            </Badge>
+          </div>
         </div>
       </div>
-      {person.profile &&
-        groups.map((group) => (
-          <section key={group.title} className="rounded-xl border p-6">
-            <h3 className="mb-4 font-semibold">{group.title}</h3>
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {group.fields.map(({ key, label }) => (
-                <div key={key}>
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="break-words">
-                    <DisplayValue value={formatDateField(key, person.profile?.[key])} />
-                  </dd>
-                </div>
-              ))}
-              {group.title === "Address" && (
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-muted-foreground">
-                    Full address
-                  </dt>
-                  <dd>
-                    <DisplayValue value={person.fullAddress} />
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </section>
-        ))}
+
+      <section className="rounded-xl border p-5">
+        <h4 className="mb-4 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+          Account Information
+        </h4>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {details.map((item) => (
+            <div key={item.label}>
+              <dt className="text-xs text-muted-foreground">{item.label}</dt>
+              <dd className="mt-1 text-sm font-medium break-words">
+                <DisplayValue value={item.value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   )
 }

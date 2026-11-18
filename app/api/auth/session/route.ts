@@ -1,6 +1,7 @@
 import { cookies } from "next/headers"
 
 import { parseAccessRole } from "@/lib/access-control"
+import { ensureAccessPermissionsSeeded } from "@/lib/access-permissions-data"
 import { getAdminAuth, getAdminDatabase } from "@/lib/firebase-admin"
 import { SESSION_COOKIE_NAME, SESSION_DURATION_MS } from "@/lib/session"
 
@@ -69,6 +70,8 @@ export async function POST(request: Request) {
         updated_at: Date.now(),
       })
     }
+
+    await ensureAccessPermissionsSeeded(decodedToken.uid)
 
     const sessionCookie = await getAdminAuth().createSessionCookie(
       body.id_token,

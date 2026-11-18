@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { EditorMessages } from "@/components/workspace/editor"
 import { requestJson } from "@/services/api-client"
 import { type Person } from "@/lib/workspace"
+
 export function ChangePasswordDialog({
   person,
   onClose,
@@ -45,10 +46,12 @@ export function ChangePasswordDialog({
         </DialogHeader>
         {success ? (
           <div className="grid gap-4">
-            <p role="status">Password changed successfully.</p>
-            <Button className="w-fit" onClick={onClose}>
-              Done
-            </Button>
+            <p role="status" className="text-sm text-primary">
+              Password changed successfully.
+            </p>
+            <div className="flex justify-end">
+              <Button onClick={onClose}>Done</Button>
+            </div>
           </div>
         ) : (
           <form
@@ -97,7 +100,7 @@ export function ChangePasswordDialog({
                 name="confirm_password"
               />
             </fieldset>
-            <div className="flex gap-2">
+            <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -107,7 +110,7 @@ export function ChangePasswordDialog({
                 Cancel
               </Button>
               <Button disabled={busy}>
-                {busy ? "Changing?" : "Change password"}
+                {busy ? "Changing…" : "Change password"}
               </Button>
             </div>
           </form>

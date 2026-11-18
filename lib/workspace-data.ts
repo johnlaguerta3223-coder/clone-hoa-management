@@ -1,262 +1,455 @@
 import "server-only"
-import { isOpenCase, isConfirmedOffense, numberOffenses } from "@/lib/offenses"
-import { isAdvisoryStudent } from "@/lib/advisory"
-export { isAdvisoryStudent } from "@/lib/advisory"
-import { profileFields, type ProfileInput } from "@/lib/profile"
-
 import { cache } from "react"
 import { parseAccessRole } from "@/lib/access-control"
 import { getAdminDatabase } from "@/lib/firebase-admin"
+import { profileFields, type ProfileInput } from "@/lib/profile"
 import type { AppSession } from "@/lib/session"
-import { emergencyFields, type EmergencyContact } from "@/lib/emergency-contact"
 import type {
-  CatalogItem,
-  Incident,
+  AnnouncementRecord,
+  OwnershipType,
+  PaymentLogEntry,
+  PaymentLogSnapshot,
   Person,
-  SchoolCatalog,
-  StudentRecord,
+  ResidenceLogEntry,
+  ResidenceMapInfo,
+  ResidencePaymentRecord,
+  ResidenceRecord,
   WorkspaceData,
 } from "@/lib/workspace"
 
-type Account = { access_role?: unknown; email?: string; username?: string; active?: boolean }
+type Account = {
+  access_role?: unknown
+  email?: string
+  username?: string
+  active?: boolean
+  is_deleted?: unknown
+  created_by?: string
+  added_by?: string
+  created_at?: number
+}
 type Information = {
-  avatar?: { id?: string; updated_at?: number }
   full_name?: string
   username?: string
-  school_id_number?: string
-  employee_number?: string
-}
-type School = {
-  school_level?: string
-  grade?: string
-  section?: string
-  section_id?: string
-  advisory_sections?: string[]
-}
-export type Clearance = {
-  hold?: boolean
-  note?: string
-  updated_at?: number
-  updated_by?: string
+  full_address?: string
+  [key: string]: unknown
 }
 
-export const loadCatalog = cache(async (): Promise<SchoolCatalog> => {
-  const snapshot = await getAdminDatabase().ref("school_catalog").get()
-  const data = snapshot.val() ?? {}
-  const list = (key: string): CatalogItem[] =>
-    Object.entries(data[key] ?? {})
-      .map(([id, item]) => {
-        const value = item as CatalogItem
-        return {
-          id,
-          name: value.name,
-          parent_id: value.parent_id || "",
-          active: value.active === true,
-        }
-      })
-      .sort((a, b) => a.name.localeCompare(b.name))
-  return {
-    schoolLevels: list("school-levels"),
-    incidentTypes: list("incident-types"),
-    locations: list("locations"),
-    yearLevels: list("year-levels"),
-    sections: list("sections"),
+export function normalizeRegistrationKey(registrationNo: string) {
+  return registrationNo
+    .trim()
+    .toUpperCase()
+    .replace(/[.#$/[\]\s]+/g, "_")
+}
+
+function parseOwnership(raw: Record<string, unknown>): {
+  ownership: OwnershipType
+  owner: boolean
+  non_occupant: boolean
+  tenant: boolean
+} {
+  const value = String(raw.ownership ?? "").trim().toLowerCase()
+  if (
+    value === "non-occupant" ||
+    value === "non_occupant" ||
+    raw.non_occupant === true
+  ) {
+    return {
+      ownership: "Non-Occupant",
+      owner: false,
+      non_occupant: true,
+      tenant: false,
+    }
   }
-})
+  if (value === "tenant" || raw.tenant === true) {
+    return {
+      ownership: "Tenant",
+      owner: false,
+      non_occupant: false,
+      tenant: true,
+    }
+  }
+  return {
+    ownership: "Owner",
+    owner: true,
+    non_occupant: false,
+    tenant: false,
+  }
+}
+
+function parsePaymentSnapshot(
+  raw: Record<string, unknown>,
+  fallbackRef = ""
+): PaymentLogSnapshot {
+  return {
+    reference_no: String(raw.reference_no ?? fallbackRef).trim(),
+    description: String(raw.description ?? "Monthly HOA Dues").trim(),
+    applicable_period: String(raw.applicable_period ?? "").trim(),
+    amount: Number(raw.amount ?? 0) || 0,
+    paid_at: String(raw.paid_at ?? "").trim(),
+    status: raw.status === "Pending" ? "Pending" : "Paid",
+    notes: String(raw.notes ?? "").trim(),
+  }
+}
+
+function parsePaymentLogs(
+  rawLogs: unknown,
+  paymentItem: Record<string, unknown>,
+  paymentId: string
+): PaymentLogEntry[] {
+  const fallbackSnap = parsePaymentSnapshot(paymentItem, paymentId)
+  const entries: PaymentLogEntry[] =
+    rawLogs && typeof rawLogs === "object"
+      ? Object.entries(rawLogs as Record<string, Record<string, unknown>>).flatMap(
+          ([id, log]) => {
+            if (!log || typeof log !== "object") return []
+            const action: "Created" | "Edited" | "Approved" =
+              log.action === "Edited"
+                ? "Edited"
+                : log.action === "Approved"
+                  ? "Approved"
+                  : "Created"
+            const data =
+              log.data && typeof log.data === "object"
+                ? parsePaymentSnapshot(
+                    log.data as Record<string, unknown>,
+                    fallbackSnap.reference_no
+                  )
+                : fallbackSnap
+            const previous_data =
+              log.previous_data && typeof log.previous_data === "object"
+                ? parsePaymentSnapshot(
+                    log.previous_data as Record<string, unknown>,
+                    fallbackSnap.reference_no
+                  )
+                : undefined
+            return [
+              {
+                id,
+                action,
+                actor_name: String(log.actor_name ?? "Admin").trim(),
+                actor_id: String(log.actor_id ?? "").trim(),
+                created_at: Number(log.created_at ?? 0) || 0,
+                summary: String(log.summary ?? `${action} payment record`).trim(),
+                data,
+                previous_data,
+              } satisfies PaymentLogEntry,
+            ]
+          }
+        )
+      : []
+
+  if (!entries.some((e) => e.action === "Created")) {
+    entries.push({
+      id: `created_${paymentId}`,
+      action: "Created",
+      actor_name: String(paymentItem.added_by ?? "Admin").trim(),
+      actor_id: "",
+      created_at: Number(paymentItem.created_at ?? 0) || 0,
+      summary: "Created payment record",
+      data: fallbackSnap,
+    })
+  }
+
+  return entries.sort((a, b) => b.created_at - a.created_at)
+}
+
+function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
+  if (!rawPayments || typeof rawPayments !== "object") return []
+  return Object.entries(rawPayments as Record<string, Record<string, unknown>>)
+    .flatMap(([id, item]) => {
+      if (!item || typeof item !== "object") return []
+      return [
+        {
+          id,
+          reference_no: String(item.reference_no ?? "").trim() || id,
+          description: String(item.description ?? "Monthly HOA Dues").trim(),
+          applicable_period: String(item.applicable_period ?? "").trim(),
+          period_from:
+            typeof item.period_from === "string" ? item.period_from : undefined,
+          period_to:
+            typeof item.period_to === "string" ? item.period_to : undefined,
+          amount: Number(item.amount ?? 0) || 0,
+          status: item.status === "Pending" ? "Pending" : "Paid",
+          paid_at: String(item.paid_at ?? "").trim(),
+          notes: String(item.notes ?? "").trim(),
+          added_by: String(item.added_by ?? "Admin").trim(),
+          updated_by:
+            typeof item.updated_by === "string" && item.updated_by.trim()
+              ? item.updated_by.trim()
+              : undefined,
+          updated_at:
+            typeof item.updated_at === "number" ? item.updated_at : undefined,
+          approved_by:
+            typeof item.approved_by === "string" && item.approved_by.trim()
+              ? item.approved_by.trim()
+              : undefined,
+          approved_at:
+            typeof item.approved_at === "number" ? item.approved_at : undefined,
+          created_at: Number(item.created_at ?? 0) || 0,
+          logs: parsePaymentLogs(item.logs, item, id),
+        } satisfies ResidencePaymentRecord,
+      ]
+    })
+    .sort((a, b) => b.created_at - a.created_at)
+}
+
+function parseLogs(rawLogs: unknown): ResidenceLogEntry[] {
+  if (!rawLogs || typeof rawLogs !== "object") return []
+  return Object.entries(rawLogs as Record<string, Record<string, unknown>>)
+    .flatMap(([id, item]) => {
+      if (!item || typeof item !== "object") return []
+      return [
+        {
+          id,
+          action: String(item.action ?? "Updated").trim(),
+          details: String(item.details ?? "").trim(),
+          actor_name: String(item.actor_name ?? "System").trim(),
+          actor_id: String(item.actor_id ?? "").trim(),
+          created_at: Number(item.created_at ?? 0) || 0,
+        } satisfies ResidenceLogEntry,
+      ]
+    })
+    .sort((a, b) => b.created_at - a.created_at)
+}
+
+function parseMapInfo(rawMap: unknown): ResidenceMapInfo | undefined {
+  if (!rawMap || typeof rawMap !== "object") return undefined
+  const m = rawMap as Record<string, unknown>
+  return {
+    block: typeof m.block === "string" ? m.block : "",
+    lot: typeof m.lot === "string" ? m.lot : "",
+    phase: typeof m.phase === "string" ? m.phase : "",
+    latitude: typeof m.latitude === "string" ? m.latitude : "",
+    longitude: typeof m.longitude === "string" ? m.longitude : "",
+    notes: typeof m.notes === "string" ? m.notes : "",
+  }
+}
+
+export const loadResidences = cache(
+  async (viewerRole?: number): Promise<ResidenceRecord[]> => {
+    const db = getAdminDatabase()
+    const [snapshot, accountsSnap, infoSnap] = await Promise.all([
+      db.ref("residences").get(),
+      db.ref("accounts").get(),
+      db.ref("information").get(),
+    ])
+    const records = (snapshot.val() ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+    const accounts = (accountsSnap.val() ?? {}) as Record<string, Account>
+    const information = (infoSnap.val() ?? {}) as Record<string, Information>
+
+    const resolveUserLabel = (uid?: unknown, explicit?: unknown) => {
+      if (typeof explicit === "string" && explicit.trim()) {
+        return explicit.trim()
+      }
+      if (typeof uid === "string" && uid.trim()) {
+        const info = information[uid]
+        const acc = accounts[uid]
+        if (typeof info?.full_name === "string" && info.full_name.trim()) {
+          return info.full_name.trim()
+        }
+        if (typeof acc?.username === "string" && acc.username.trim()) {
+          return acc.username.trim()
+        }
+        if (typeof acc?.email === "string" && acc.email.trim()) {
+          return acc.email.trim()
+        }
+      }
+      return "System"
+    }
+
+    return Object.entries(records)
+      .flatMap(([id, raw]) => {
+        if (!raw || typeof raw !== "object") return []
+        const registration_no = String(raw.registration_no ?? id).trim()
+        if (!registration_no) return []
+        const first_name = String(raw.first_name ?? "").trim()
+        const middle_name = String(raw.middle_name ?? "").trim()
+        const last_name = String(raw.last_name ?? "").trim()
+        const suffix_name = String(raw.suffix_name ?? "").trim()
+        const combinedName = [first_name, middle_name, last_name, suffix_name]
+          .filter(Boolean)
+          .join(" ")
+        const name = String(raw.name ?? "").trim() || combinedName || "Unnamed"
+        const ownershipInfo = parseOwnership(raw)
+        const added_by = resolveUserLabel(
+          raw.created_by ?? raw.updated_by,
+          raw.added_by
+        )
+        const parsedLogs =
+          viewerRole === undefined || viewerRole === 1
+            ? parseLogs(raw.logs)
+            : []
+
+          const mapInfo = parseMapInfo(raw.map_info)
+          const street = String(raw.street ?? mapInfo?.phase ?? "").trim()
+          const house_number = String(raw.house_number ?? "").trim()
+          const blk = String(raw.blk ?? mapInfo?.block ?? "").trim()
+          const lot = String(raw.lot ?? mapInfo?.lot ?? "").trim()
+
+          return [
+            {
+              id,
+              registration_no,
+              name,
+              contact: String(raw.contact ?? "").trim(),
+              email: String(raw.email ?? "").trim(),
+              subdivision: String(raw.subdivision ?? "").trim() || "Hillcrest",
+              barangay:
+                String(raw.barangay ?? "").trim() ||
+                "Barangay 173 NCR-Caloocan City",
+              street,
+              house_number,
+              blk,
+              lot,
+              first_name,
+            middle_name,
+            last_name,
+            suffix_name,
+            no_of_residents: Math.max(0, Number(raw.no_of_residents ?? 0) || 0),
+            ...ownershipInfo,
+            two_wheels: Math.max(0, Number(raw.two_wheels ?? 0) || 0),
+            four_wheels: Math.max(0, Number(raw.four_wheels ?? 0) || 0),
+            eight_wheels: Math.max(0, Number(raw.eight_wheels ?? 0) || 0),
+            active: raw.active !== false,
+            is_deleted: (
+              raw.is_deleted === 1 || raw.is_deleted === true ? 1 : 0
+            ) as 0 | 1,
+            deleted_at:
+              typeof raw.deleted_at === "number" ? raw.deleted_at : undefined,
+            deleted_by:
+              typeof raw.deleted_by === "string" ? raw.deleted_by : undefined,
+            added_by,
+            account_id:
+              typeof raw.account_id === "string" ? raw.account_id : undefined,
+            created_at:
+              typeof raw.created_at === "number" ? raw.created_at : undefined,
+            updated_at:
+              typeof raw.updated_at === "number" ? raw.updated_at : undefined,
+            payments: parsePayments(raw.payments),
+            map_info: parseMapInfo(raw.map_info),
+            logs: parsedLogs,
+          },
+        ]
+      })
+      .sort((a, b) => a.registration_no.localeCompare(b.registration_no))
+  }
+)
 
 export const loadPeople = cache(async (): Promise<Person[]> => {
   const db = getAdminDatabase()
-  const [a, i, s] = await Promise.all([
+  const [a, i] = await Promise.all([
     db.ref("accounts").get(),
     db.ref("information").get(),
-    db.ref("school_information").get(),
   ])
   const accounts = (a.val() ?? {}) as Record<string, Account>
   const information = (i.val() ?? {}) as Record<string, Information>
-  const schools = (s.val() ?? {}) as Record<string, School>
+
+  const resolveUserLabel = (uid?: string, explicit?: string) => {
+    if (explicit && explicit.trim()) return explicit.trim()
+    if (uid && uid.trim()) {
+      const info = information[uid]
+      const acc = accounts[uid]
+      if (typeof info?.full_name === "string" && info.full_name.trim()) {
+        return info.full_name.trim()
+      }
+      if (typeof acc?.username === "string" && acc.username.trim()) {
+        return acc.username.trim()
+      }
+      if (typeof acc?.email === "string" && acc.email.trim()) {
+        return acc.email.trim()
+      }
+    }
+    return "System"
+  }
+
   return Object.entries(accounts)
     .flatMap(([id, account]) => {
       const role = parseAccessRole(account.access_role)
       if (!role) return []
-      const school = schools[id]
+      const is_deleted: 0 | 1 =
+        account.is_deleted === 1 || account.is_deleted === true ? 1 : 0
+      if (is_deleted === 1) return []
+      const info = information[id] ?? {}
+      const addedBy =
+        account.created_by === id
+          ? "Self-registered"
+          : resolveUserLabel(account.created_by, account.added_by)
       return [
         {
           id,
           role,
-          avatarUrl: information[id]?.avatar?.id
-            ? `/api/profile/avatar?userId=${encodeURIComponent(id)}&v=${information[id]?.avatar?.updated_at || 0}`
-            : undefined,
           name:
-            information[id]?.full_name || account.email || "Unnamed account",
+            typeof info.full_name === "string" && info.full_name
+              ? info.full_name
+              : account.email || "Unnamed account",
           email: account.email || "",
-          username: account.username || information[id]?.username || "",
-          schoolId:
-            (role === 5
-              ? information[id]?.school_id_number
-              : information[id]?.employee_number ||
-                information[id]?.school_id_number) || "",
+          username:
+            account.username ||
+            (typeof info.username === "string" ? info.username : ""),
           active: account.active === true,
-          schoolLevel: school?.school_level || "",
-          yearLevel: school?.grade || "",
-          section: school?.section || "",
-          sectionId: school?.section_id || "",
-          advisorySections: Array.isArray(school?.advisory_sections)
-            ? school.advisory_sections
-            : [],
+          is_deleted,
+          addedBy,
+          createdAt:
+            typeof account.created_at === "number"
+              ? account.created_at
+              : undefined,
+          fullAddress:
+            typeof info.full_address === "string" ? info.full_address : "",
+          profile: Object.fromEntries(
+            profileFields.map(({ key }) => [
+              key,
+              typeof info[key] === "string" ? info[key] : "",
+            ])
+          ) as ProfileInput,
         },
       ]
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 })
 
-export function makeStudentRecord(
-  person: Person,
-  reports: Incident[],
-  clearance?: Clearance
-): StudentRecord {
-  const cases = reports.filter((item) => item.suspect_id === person.id)
-  const openCases = cases.filter(isOpenCase).length
-  return {
-    id: person.id,
-    name: person.name,
-    email: person.email,
-    avatarUrl: person.avatarUrl,
-    schoolId: person.schoolId,
-    schoolLevel: person.schoolLevel,
-    yearLevel: person.yearLevel,
-    section: person.section,
-    openCases,
-    confirmedOffenses: cases.filter(isConfirmedOffense).length,
-    clearanceReason:
-      [
-        openCases ? `${openCases} open case(s)` : "",
-        clearance?.hold
-          ? "Other hold: " + (clearance.note || "Contact staff")
-          : "",
-      ]
-        .filter(Boolean)
-        .join("; ") || "All cases closed; no other holds.",
-    resolvedCases: cases.filter((item) => item.status === "Resolved").length,
-    clearance: openCases || clearance?.hold ? "On Hold" : "Cleared",
-    note: clearance?.note || "",
-    manualHold: clearance?.hold === true,
+export const loadAnnouncements = cache(
+  async (): Promise<AnnouncementRecord[]> => {
+    const db = getAdminDatabase()
+    const snapshot = await db.ref("announcements").get()
+    const raw = (snapshot.val() ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+    return Object.entries(raw)
+      .flatMap(([id, item]) => {
+        if (!item || typeof item !== "object") return []
+        const is_deleted: 0 | 1 =
+          item.is_deleted === 1 || item.is_deleted === true ? 1 : 0
+        if (is_deleted === 1) return []
+        return [
+          {
+            id,
+            title: String(item.title ?? "").trim() || "Untitled Announcement",
+            content: String(item.content ?? "").trim(),
+            category: String(item.category ?? "General").trim(),
+            active: item.active !== false,
+            is_deleted,
+            author_name: String(item.author_name ?? "Admin").trim(),
+            created_by: String(item.created_by ?? "").trim(),
+            created_at: Number(item.created_at ?? 0) || 0,
+            updated_at: Number(item.updated_at ?? 0) || 0,
+          } satisfies AnnouncementRecord,
+        ]
+      })
+      .sort((a, b) => b.created_at - a.created_at)
   }
-}
+)
 
 export const loadWorkspace = cache(
   async (session: AppSession): Promise<WorkspaceData> => {
-    const db = getAdminDatabase()
-    const [people, catalog, reportSnapshot, clearanceSnapshot] =
-      await Promise.all([
-        loadPeople(),
-        loadCatalog(),
-        db.ref("incident_reports").get(),
-        db.ref("student_clearance").get(),
-      ])
-    const allReports = Object.entries(reportSnapshot.val() ?? {})
-      .map(([id, item]) => {
-        const r = item as Incident
-        return {
-          id,
-          reporter_id: r.reporter_id,
-          victim_id: r.victim_id,
-          victim_name: r.victim_name,
-          suspect_id: r.suspect_id,
-          suspect_name: r.suspect_name,
-          type: r.type,
-          occurred_at: r.occurred_at,
-          location: r.location,
-          description: r.description,
-          picture: r.picture,
-          status: r.status,
-          resolution: r.resolution,
-          offense_confirmed: r.offense_confirmed === true,
-          disciplinary_action: r.disciplinary_action || "",
-          created_at: r.created_at,
-        }
-      })
-      .sort((a, b) => b.created_at - a.created_at)
-    const clearances = (clearanceSnapshot.val() ?? {}) as Record<
-      string,
-      Clearance
-    >
-    const ownPerson = people.find((person) => person.id === session.userId)
-    // Parent contacts are supplied only to the roles that can manage students.
-    const parentInfo =
-      session.role <= 2 ? ((await db.ref("information").get()).val() ?? {}) : {}
-    const managementPeople =
-      session.role <= 2
-        ? people.map((person) => ({
-            ...person,
-            profile: Object.fromEntries(
-              profileFields.map(({ key }) => [
-                key,
-                typeof parentInfo[person.id]?.[key] === "string"
-                  ? parentInfo[person.id][key]
-                  : "",
-              ])
-            ) as ProfileInput,
-            fullAddress:
-              typeof parentInfo[person.id]?.full_address === "string"
-                ? parentInfo[person.id].full_address
-                : "",
-            ...(person.role === 5
-              ? {
-                  emergencyContact: Object.fromEntries(
-                    emergencyFields.map(({ key }) => [
-                      key,
-                      typeof parentInfo[person.id]?.[key] === "string"
-                        ? parentInfo[person.id][key]
-                        : "",
-                    ])
-                  ) as EmergencyContact,
-                }
-              : {}),
-          }))
-        : people
-    const visibleStudents = people.filter(
-      (person) =>
-        person.role === 5 &&
-        (session.role <= 3 ||
-          (session.role === 4
-            ? isAdvisoryStudent(person, ownPerson, catalog)
-            : person.id === session.userId))
-    )
-    const ids = new Set(visibleStudents.map((person) => person.id))
-    const reports = numberOffenses(allReports).filter(
-      (item) =>
-        session.role <= 3 ||
-        (session.role === 4
-          ? ids.has(item.reporter_id) ||
-            ids.has(item.victim_id) ||
-            ids.has(item.suspect_id)
-          : item.reporter_id === session.userId)
-    )
-    return {
-      people:
-        session.role <= 2
-          ? managementPeople
-          : session.role === 5
-            ? people.filter((person) => person.id === session.userId)
-            : visibleStudents,
-      catalog,
-      reports:
-        session.role === 3
-          ? reports.map((item) => ({
-              ...item,
-              reporter_id: "",
-              victim_id: "",
-              victim_name: "",
-              description: "",
-              picture: undefined,
-              resolution: "",
-              disciplinary_action: "",
-              location: "",
-            }))
-          : reports,
-      records: visibleStudents.map((person) =>
-        makeStudentRecord(person, allReports, clearances[person.id])
-      ),
-    }
+    const [people, residences, announcements] = await Promise.all([
+      loadPeople(),
+      loadResidences(session.role),
+      loadAnnouncements(),
+    ])
+    return { people, residences, announcements }
   }
 )

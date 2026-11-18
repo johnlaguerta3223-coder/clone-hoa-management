@@ -1,32 +1,39 @@
 import Image from "next/image"
 
-import { RegistrationForm } from "@/components/common/registration-form"
+import { LoginForm } from "@/components/common/login-form"
+import { Floating3DParticles } from "@/components/ui/floating-3d-particles"
+import { AuroraText } from "@/components/ui/aurora-text"
 
 export default function RegisterPage() {
   return (
-    <main className="min-h-svh px-4 py-8 sm:px-6 lg:py-12">
-      {/* <div className="mx-auto grid max-w-7xl gap-10">
-        <header className="flex items-center justify-center gap-3 text-center">
-          <div className="relative z-10 flex items-center gap-3">
+    <main className="grid h-screen w-screen grid-cols-1 lg:grid-cols-2">
+      <div className="relative hidden min-h-[650px] flex-col overflow-hidden lg:flex">
+        <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+          <Floating3DParticles color="#3700b8" quantity={400} />
+          <div className="relative z-10 flex items-center gap-2 text-center">
             <Image
-              src="/logo.jpg"
-              alt="Student Wellbeing logo"
-              width={80}
-              height={80}
-              className="size-16 lg:size-25 rounded-full object-cover shadow-sm border-4 border-primary"
+              src="/logo.svg"
+              alt="logo"
+              width={200}
+              height={200}
+              className="size-22 rounded-full border-4 border-primary object-fill object-top"
               draggable={false}
             />
-            <div className="flex flex-col items-start">
-              <p className="text-sm lg:text-xl font-semibold">St. Agnes Academy of Caloocan</p>
-              <p className="-mt-1 text-lg lg:text-4xl font-bold uppercase">Student Wellbeing</p>
-              <p className="-mt-2 text-sm lg:text-xl">
-                Management System
-              </p>
+            <div className="flex flex-col items-start justify-start">
+              <AuroraText className="text-7xl font-black tracking-widest">
+                UHVHAI
+              </AuroraText>
+              <h2 className="text-2xl font-bold tracking-widest">
+                HOA MANAGEMENT SYSTEM
+              </h2>
             </div>
           </div>
-        </header>
-        <RegistrationForm />
-      </div> */}
+        </div>
+      </div>
+
+      <div className="flex min-h-[620px] items-center justify-center bg-card px-6 py-12 sm:px-12 lg:min-h-[650px]">
+        <LoginForm className="w-full max-w-sm" defaultMode="register" />
+      </div>
     </main>
   )
 }

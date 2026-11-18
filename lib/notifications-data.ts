@@ -1,97 +1,166 @@
 import "server-only"
+import { canAccessFromDatabase } from "@/lib/access-permissions-data"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import type { AppSession } from "@/lib/session"
-import {
-  isAdvisoryStudent,
-  loadCatalog,
-  loadPeople,
-} from "@/lib/workspace-data"
-import {
-  reportNotifications,
-  type NotificationItem,
-  type NotificationReport,
-} from "@/lib/notifications"
+import type { NotificationItem } from "@/lib/notifications"
 
 export async function loadNotifications(
   session: AppSession
 ): Promise<NotificationItem[]> {
   const db = getAdminDatabase()
-  const [reportSnapshot, readSnapshot] = await Promise.all([
-    db.ref("incident_reports").get(),
-    db.ref(`notification_reads/${session.userId}`).get(),
+  const readSnapshot = await db.ref(`notification_reads/${session.userId}`).get()
+  const items: NotificationItem[] = []
+
+  const add = (
+    id: string,
+    title: string,
+    message: string,
+    createdAt: number,
+    href: string
+  ) => {
+    if (Number.isFinite(createdAt) && createdAt > 0)
+      items.push({ id, title, message, createdAt, href, read: false })
+  }
+
+  const [
+    canViewAccounts,
+    canViewTerms,
+    canViewAnnouncements,
+    canViewPaymentRecord,
+    canViewCollectorPayments,
+  ] = await Promise.all([
+    canAccessFromDatabase(session.role, "accounts", "view"),
+    canAccessFromDatabase(session.role, "termsAndConditions", "view"),
+    canAccessFromDatabase(session.role, "announcements", "page"),
+    canAccessFromDatabase(session.role, "paymentRecord", "page"),
+    canAccessFromDatabase(session.role, "collectorPayments", "page"),
   ])
-  const reports = Object.entries(reportSnapshot.val() ?? {}).map(
-    ([id, value]) => ({
-      ...(value as NotificationReport),
-      id,
-    })
-  )
-  const advisoryIds = new Set<string>()
-  if (session.role === 4) {
-    const [people, catalog] = await Promise.all([loadPeople(), loadCatalog()])
-    const teacher = people.find((person) => person.id === session.userId)
-    for (const person of people) {
-      if (isAdvisoryStudent(person, teacher, catalog))
-        advisoryIds.add(person.id)
+
+  // 1. Community Announcements (visible to all roles)
+  const announcementsSnap = await db.ref("announcements").get()
+  const announcements = (announcementsSnap.val() ?? {}) as Record<
+    string,
+    {
+      title?: string
+      content?: string
+      category?: string
+      active?: boolean
+      is_deleted?: unknown
+      created_at?: number
+    }
+  >
+  for (const [id, raw] of Object.entries(announcements)) {
+    if (!raw || typeof raw !== "object") continue
+    if (raw.is_deleted === 1 || raw.is_deleted === true) continue
+    if (raw.active === false) continue
+    const category = raw.category ? `[${raw.category}] ` : ""
+    add(
+      `announcement:${id}`,
+      `${category}${raw.title || "Community Announcement"}`,
+      raw.content || "New HOA announcement published.",
+      Number(raw.created_at ?? 0),
+      canViewAnnouncements ? "/announcements" : "/dashboard"
+    )
+  }
+
+  // 2. Residence Payment Records (Pending approvals for Root/Admin/Collector, or resident's own payments)
+  const residencesSnap = await db.ref("residences").get()
+  const residences = (residencesSnap.val() ?? {}) as Record<
+    string,
+    {
+      name?: string
+      registration_no?: string
+      email?: string
+      account_id?: string
+      is_deleted?: unknown
+      payments?: Record<
+        string,
+        {
+          reference_no?: string
+          amount?: number
+          applicable_period?: string
+          status?: string
+          added_by?: string
+          created_at?: number
+        }
+      >
+    }
+  >
+  for (const [resId, res] of Object.entries(residences)) {
+    if (!res || typeof res !== "object") continue
+    if (res.is_deleted === 1 || res.is_deleted === true) continue
+
+    const isOwnResidence =
+      session.role === 4 &&
+      (res.account_id === session.userId ||
+        (res.email &&
+          session.email &&
+          res.email.toLowerCase() === session.email.toLowerCase()))
+
+    if (session.role === 4 && !isOwnResidence) continue
+
+    const payments = res.payments ?? {}
+    for (const [payId, pay] of Object.entries(payments)) {
+      if (!pay || typeof pay !== "object") continue
+      const status = pay.status === "Pending" ? "Pending" : "Paid"
+      const amountStr = `₱${Number(pay.amount ?? 0).toLocaleString()}`
+      const periodStr = pay.applicable_period
+        ? ` (${pay.applicable_period})`
+        : ""
+      const resLabel = res.name || res.registration_no || resId
+
+      if (session.role === 4) {
+        add(
+          `payment:${resId}:${payId}`,
+          status === "Paid"
+            ? `Payment Confirmed — OR #${pay.reference_no || payId}`
+            : `Payment Pending Approval — OR #${pay.reference_no || payId}`,
+          `${amountStr}${periodStr} recorded for ${resLabel}.`,
+          Number(pay.created_at ?? 0),
+          "/dashboard"
+        )
+      } else if (status === "Pending" || canViewPaymentRecord) {
+        const targetHref = canViewPaymentRecord
+          ? "/payment-record"
+          : canViewCollectorPayments
+            ? "/collector-payments"
+            : "/dashboard"
+        add(
+          `payment:${resId}:${payId}`,
+          status === "Pending"
+            ? `Pending Payment Approval — OR #${pay.reference_no || payId}`
+            : `Payment Recorded — OR #${pay.reference_no || payId}`,
+          `${resLabel}: ${amountStr}${periodStr} by ${pay.added_by || "Staff"}.`,
+          Number(pay.created_at ?? 0),
+          targetHref
+        )
+      }
     }
   }
-  const items = reportNotifications(session, reports, advisoryIds)
-  if (session.role === 1) {
-    const paths = [
-      "accounts",
-      "school_catalog",
-      "terms/versions",
-      "student_clearance",
-      "parent_messages",
-    ] as const
-    const snapshots = await Promise.all(paths.map((path) => db.ref(path).get()))
-    const [accounts, catalog, terms, clearances, messages] = snapshots.map(
-      (snapshot) => snapshot.val() ?? {}
-    )
-    const add = (
-      id: string,
-      title: string,
-      message: string,
-      createdAt: number,
-      href: string
-    ) => {
-      if (Number.isFinite(createdAt) && createdAt > 0)
-        items.push({ id, title, message, createdAt, href, read: false })
-    }
+
+  // 3. New Accounts (for roles with accounts view access)
+  if (canViewAccounts) {
+    const accounts = (await db.ref("accounts").get()).val() ?? {}
     for (const [id, value] of Object.entries(accounts)) {
       const account = value as {
         email?: string
-        access_role?: number
+        is_deleted?: unknown
         created_at?: number
       }
-      const href =
-        account.access_role === 5
-          ? "/manage-students"
-          : account.access_role === 4
-            ? "/manage-teachers"
-            : account.access_role === 3
-              ? "/manage-staff"
-              : "/manage-admin"
+      if (account.is_deleted === 1 || account.is_deleted === true) continue
       add(
         `account:${id}`,
         "New account",
         `${account.email || "An account"} was registered.`,
         account.created_at ?? 0,
-        href
+        "/accounts"
       )
     }
-    for (const resource of ["school-levels", "year-levels", "sections"]) {
-      for (const [id, value] of Object.entries(catalog[resource] ?? {})) {
-        const record = value as { name: string; created_at?: number }
-        add(
-          `catalog:${resource}:${id}`,
-          "New school data",
-          `${record.name} was added to ${resource.replaceAll("-", " ")}.`,
-          record.created_at ?? 0,
-          `/${resource}`
-        )
-      }
-    }
+  }
+
+  // 4. Terms & Conditions versions
+  if (canViewTerms) {
+    const terms = (await db.ref("terms/versions").get()).val() ?? {}
     for (const [id, value] of Object.entries(terms)) {
       const record = value as { title: string; published_at: number }
       add(
@@ -102,27 +171,8 @@ export async function loadNotifications(
         "/terms-and-conditions"
       )
     }
-    for (const [id, value] of Object.entries(clearances)) {
-      const record = value as { updated_at: number }
-      add(
-        `clearance:${id}:${record.updated_at}`,
-        "Clearance updated",
-        "A student's clearance record was saved.",
-        record.updated_at,
-        "/manage-clearance"
-      )
-    }
-    for (const [id, value] of Object.entries(messages)) {
-      const record = value as { created_at: number }
-      add(
-        `parent-message:${id}`,
-        "Parent message recorded",
-        "A parent communication was recorded.",
-        record.created_at,
-        "/manage-students"
-      )
-    }
   }
+
   const reads = readSnapshot.val() ?? {}
   return items
     .filter((item) => Number.isFinite(item.createdAt) && item.createdAt > 0)

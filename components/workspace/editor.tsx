@@ -1,10 +1,7 @@
 "use client"
 
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { RecordSheet } from "@/components/workspace/record-sheet"
-import { RecordDialog } from "@/components/workspace/record-dialog"
-import { Button } from "@/components/ui/button"
 import { requestJson } from "@/services/api-client"
 
 export function useRecordEditor<T>(
@@ -39,7 +36,8 @@ export function useRecordEditor<T>(
         `/api/management/${resource}`,
         {
           method: "POST",
-          body: payload instanceof FormData ? payload : JSON.stringify(payload),
+          body:
+            payload instanceof FormData ? payload : JSON.stringify(payload),
         },
         "Unable to save changes."
       )
@@ -91,69 +89,5 @@ export function EditorMessages({
         </p>
       )}
     </>
-  )
-}
-
-export function EditorPanel({
-  id,
-  variant = "dialog",
-  fullScreen = false,
-  title = "Edit record",
-  description = "Update the details below. Save your changes when you are done.",
-  busy,
-  onClose,
-  onSubmit,
-  children,
-  submitLabel = "Save changes",
-  error = "",
-  footer,
-}: {
-  id?: string
-  variant?: "dialog" | "sheet"
-  fullScreen?: boolean
-  title?: string
-  description?: string
-  busy: boolean
-  onClose: () => void
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  children: ReactNode
-  submitLabel?: string
-  error?: string
-  footer?: ReactNode
-}) {
-  const formId = useId()
-  const Container = variant === "sheet" ? RecordSheet : RecordDialog
-  return (
-    <Container
-      {...(variant === "sheet" ? { fullScreen } : {})}
-      title={title}
-      description={description}
-      busy={busy}
-      onClose={onClose}
-      footer={
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" form={formId} disabled={busy}>
-            {busy ? "Saving?" : submitLabel}
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={onSubmit} className="grid gap-4">
-        <EditorMessages error={error} success="" />
-        <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
-          {id && <input type="hidden" name="id" value={id} />}
-          {children}
-        </fieldset>
-      </form>
-      {footer && <div className="mt-5 border-t pt-5">{footer}</div>}
-    </Container>
   )
 }

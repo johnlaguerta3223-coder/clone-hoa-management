@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
+import { canAccessFromDatabase } from "@/lib/access-permissions-data"
 import { getCurrentSession } from "@/lib/session"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import { loadTerms } from "@/lib/terms-data"
@@ -24,9 +25,18 @@ export async function PUT(request: Request) {
   const session = await getCurrentSession()
   if (!session)
     return Response.json({ error: "Sign in to continue." }, { status: 401 })
-  if (session.role !== 1)
+  if (
+    !(
+      (await canAccessFromDatabase(
+        session.role,
+        "termsAndConditions",
+        "edit"
+      )) ||
+      (await canAccessFromDatabase(session.role, "termsAndConditions", "add"))
+    )
+  )
     return Response.json(
-      { error: "Only root users can manage terms." },
+      { error: "You do not have permission to manage terms." },
       { status: 403 }
     )
   const parsed = z

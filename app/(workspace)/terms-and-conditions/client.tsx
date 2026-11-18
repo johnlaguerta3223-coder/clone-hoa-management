@@ -6,7 +6,13 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { requestJson } from "@/services/api-client"
 import type { Terms } from "@/lib/terms"
 
-export function TermsEditor({ initialTerms }: { initialTerms: Terms | null }) {
+export function TermsEditor({
+  initialTerms,
+  canEdit = true,
+}: {
+  initialTerms: Terms | null
+  canEdit?: boolean
+}) {
   const [title, setTitle] = useState(
     initialTerms?.title ?? "Terms and Service Agreement"
   )
@@ -16,7 +22,7 @@ export function TermsEditor({ initialTerms }: { initialTerms: Terms | null }) {
   const [error, setError] = useState("")
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !canEdit) return
     setBusy(true)
     setError("")
     setMessage("")
@@ -43,8 +49,8 @@ export function TermsEditor({ initialTerms }: { initialTerms: Terms | null }) {
       className="max-w-3xl space-y-5 rounded-xl border bg-card p-6"
     >
       <p className="text-sm text-muted-foreground">
-        Publish the agreement students must accept before registering. Each
-        publication keeps a copy of the previous versions.
+        Publish the terms and service agreement for the HOA management system.
+        Each publication keeps a copy of the previous versions.
       </p>
       <Field>
         <FieldLabel htmlFor="terms-title">Agreement title</FieldLabel>
@@ -54,19 +60,19 @@ export function TermsEditor({ initialTerms }: { initialTerms: Terms | null }) {
           onChange={(e) => setTitle(e.target.value)}
           maxLength={150}
           required
-          disabled={busy}
+          disabled={busy || !canEdit}
         />
       </Field>
       <Field>
         <FieldLabel htmlFor="terms-content">Terms and conditions</FieldLabel>
         <textarea
           id="terms-content"
-          className="min-h-96 w-full rounded-md border bg-background p-3 text-sm"
+          className="min-h-96 w-full rounded-md border bg-background p-3 text-sm disabled:opacity-70"
           value={content}
           onChange={(e) => setContent(e.target.value)}
           maxLength={50000}
           required
-          disabled={busy}
+          disabled={busy || !canEdit}
         />
         <p className="text-xs text-muted-foreground">
           Plain text. Line breaks are preserved.
@@ -82,9 +88,11 @@ export function TermsEditor({ initialTerms }: { initialTerms: Terms | null }) {
           {message}
         </p>
       )}
-      <Button disabled={busy} type="submit">
-        {busy ? "Publishing..." : "Publish agreement"}
-      </Button>
+      {canEdit && (
+        <Button disabled={busy} type="submit">
+          {busy ? "Publishing..." : "Publish agreement"}
+        </Button>
+      )}
     </form>
   )
 }

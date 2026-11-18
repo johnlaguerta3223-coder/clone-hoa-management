@@ -2,7 +2,16 @@ import "server-only"
 import { cache } from "react"
 import { cookies } from "next/headers"
 import { forbidden, unauthorized } from "next/navigation"
-import { canAccess, type PagePermission } from "@/lib/access-control"
+import {
+  getPagePermissionsForRole,
+  type PageActionPermissions,
+  type PagePermission,
+  type PermissionAction,
+} from "@/lib/access-control"
+import {
+  canAccessFromDatabase,
+  loadAccessPermissions,
+} from "@/lib/access-permissions-data"
 import { getSessionFromToken, SESSION_COOKIE_NAME } from "@/lib/session-token"
 export {
   SESSION_COOKIE_NAME,
@@ -22,10 +31,27 @@ export async function requireSession() {
   return session
 }
 
-export async function requirePageAccess(permission: PagePermission) {
+export async function requirePageAccess(
+  permission: PagePermission,
+  action: PermissionAction = "page"
+): Promise<
+  import("@/lib/session-token").AppSession & {
+    permissions: PageActionPermissions
+  }
+> {
   const session = await requireSession()
+  const { matrix } = await loadAccessPermissions({ seedIfMissing: true })
 
-  if (!canAccess(session.role, permission)) forbidden()
+  if (
+    !(await canAccessFromDatabase(session.role, permission, action, {
+      seedIfMissing: true,
+    }))
+  ) {
+    forbidden()
+  }
 
-  return session
+  return {
+    ...session,
+    permissions: getPagePermissionsForRole(session.role, permission, matrix),
+  }
 }

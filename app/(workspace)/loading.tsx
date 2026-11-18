@@ -1,17 +1,19 @@
-export default function DashboardLoading() {
+import {
+  DataTableSkeleton,
+  PageHeadingSkeleton,
+  StatCardsSkeleton,
+} from "@/components/layout/data-table/datatable-skeleton"
+
+export default function WorkspaceLoading() {
   return (
     <div
-      className="grid gap-4 p-6"
+      className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8"
       role="status"
-      aria-label="Loading dashboard"
+      aria-label="Loading workspace"
     >
-      <div className="h-8 w-60 animate-pulse rounded-lg bg-muted" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="h-32 animate-pulse rounded-xl bg-muted" />
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">Loading your workspace…</p>
+      <PageHeadingSkeleton />
+      <StatCardsSkeleton count={3} />
+      <DataTableSkeleton columns={6} rows={5} />
     </div>
   )
 }

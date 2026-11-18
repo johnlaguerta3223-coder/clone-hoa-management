@@ -25,7 +25,6 @@ export async function proxy(request: NextRequest) {
       path: "/",
     })
   }
-  // Personalized redirect decisions must never be reused by a shared cache.
   response.headers.set("Cache-Control", "private, no-store")
   return response
 }
@@ -36,28 +35,14 @@ export const config = {
     "/login",
     "/register",
     "/dashboard/:path*",
-    "/access-roles/:path*",
-    "/advisory-class/:path*",
-    "/class-reports/:path*",
-    "/manage-clearance/:path*",
-    "/manage-reports/:path*",
-    "/manage-staff/:path*",
-    "/manage-admin/:path*",
-    "/manage-students/:path*",
-    "/manage-teachers/:path*",
-    "/my-records/:path*",
-    "/my-reports/:path*",
-    "/profile/:path*",
-    "/report-summaries/:path*",
-    "/school-levels/:path*",
-    "/offense-policy/:path*",
-    "/incident-types/:path*",
-    "/locations/:path*",
-    "/sections/:path*",
+    "/accounts/:path*",
+    "/residence/:path*",
+    "/payment-record/:path*",
+    "/collector-payments/:path*",
+    "/announcements/:path*",
+    "/archive-residence/:path*",
     "/terms-and-conditions/:path*",
-    "/student-lookup/:path*",
-    "/student-records/:path*",
-    "/submit-report/:path*",
-    "/year-levels/:path*",
+    "/access-roles/:path*",
+    "/profile/:path*",
   ],
 }

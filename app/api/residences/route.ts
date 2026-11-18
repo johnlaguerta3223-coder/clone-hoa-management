@@ -1,0 +1,767 @@
+import { randomUUID } from "node:crypto"
+import { z } from "zod"
+import { canAccessFromDatabase } from "@/lib/access-permissions-data"
+import { getAdminDatabase } from "@/lib/firebase-admin"
+import { getCurrentSession, type AppSession } from "@/lib/session"
+import { loadResidences, normalizeRegistrationKey } from "@/lib/workspace-data"
+import type { OwnershipType } from "@/lib/workspace"
+
+export const runtime = "nodejs"
+
+const ownershipEnum = z.enum(["Owner", "Non-Occupant", "Tenant"])
+
+const residenceInputSchema = z.object({
+  registration_no: z
+    .string()
+    .trim()
+    .min(1, "DSHUD NCR Registration No. is required.")
+    .max(120),
+  name: z.string().trim().max(180).optional().default(""),
+  contact: z.string().trim().max(60).optional().default(""),
+  email: z
+    .union([
+      z.literal(""),
+      z.string().trim().email("Enter a valid email address."),
+    ])
+    .optional()
+    .default(""),
+  subdivision: z.string().trim().max(120).optional().default("Hillcrest"),
+  barangay: z
+    .string()
+    .trim()
+    .max(180)
+    .optional()
+    .default("Barangay 173 NCR-Caloocan City"),
+  street: z.string().trim().max(120).optional().default(""),
+  house_number: z.string().trim().max(60).optional().default(""),
+  blk: z.string().trim().max(60).optional().default(""),
+  lot: z.string().trim().max(60).optional().default(""),
+  first_name: z.string().trim().min(1, "First Name is required.").max(80),
+  middle_name: z.string().trim().max(80).optional().default(""),
+  last_name: z.string().trim().min(1, "Last Name is required.").max(80),
+  suffix_name: z.string().trim().max(40).optional().default(""),
+  no_of_residents: z.coerce.number().int().min(0).max(1000).default(1),
+  ownership: ownershipEnum.default("Owner"),
+  two_wheels: z.coerce.number().int().min(0).max(1000).default(0),
+  four_wheels: z.coerce.number().int().min(0).max(1000).default(0),
+  eight_wheels: z.coerce.number().int().min(0).max(1000).default(0),
+  active: z.boolean().optional().default(true),
+})
+
+const paymentInputSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("add_payment"),
+  description: z.string().trim().min(1, "Description is required.").max(180),
+  applicable_period: z
+    .string()
+    .trim()
+    .min(1, "Applicable period is required.")
+    .max(120),
+  period_from: z.string().trim().max(60).optional().default(""),
+  period_to: z.string().trim().max(60).optional().default(""),
+  amount: z.coerce.number().positive("Amount must be greater than 0."),
+  status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
+  paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
+  notes: z.string().trim().max(300).optional().default(""),
+})
+
+const editPaymentSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("edit_payment"),
+  payment_id: z.string().trim().min(1),
+  description: z.string().trim().min(1, "Description is required.").max(180),
+  applicable_period: z
+    .string()
+    .trim()
+    .min(1, "Applicable period is required.")
+    .max(120),
+  period_from: z.string().trim().max(60).optional().default(""),
+  period_to: z.string().trim().max(60).optional().default(""),
+  amount: z.coerce.number().positive("Amount must be greater than 0."),
+  status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
+  paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
+  notes: z.string().trim().max(300).optional().default(""),
+})
+
+const approvePaymentSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("approve_payment"),
+  payment_id: z.string().trim().min(1),
+})
+
+const mapUpdateSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("update_map"),
+  block: z.string().trim().max(40).optional().default(""),
+  lot: z.string().trim().max(40).optional().default(""),
+  phase: z.string().trim().max(60).optional().default(""),
+  latitude: z.string().trim().max(40).optional().default(""),
+  longitude: z.string().trim().max(40).optional().default(""),
+  notes: z.string().trim().max(300).optional().default(""),
+})
+
+function buildLogEntry(
+  action: string,
+  details: string,
+  session: AppSession,
+  now: number
+) {
+  return {
+    action,
+    details,
+    actor_name: session.name || session.email,
+    actor_id: session.userId,
+    created_at: now,
+  }
+}
+
+function buildResidencePayload(
+  input: z.infer<typeof residenceInputSchema>,
+  session: AppSession,
+  now: number,
+  logAction: string,
+  logDetails: string,
+  existing?: Record<string, unknown>
+) {
+  const fullName = [
+    input.first_name,
+    input.middle_name,
+    input.last_name,
+    input.suffix_name,
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const name = input.name.trim() || fullName
+  const ownership: OwnershipType = input.ownership
+  const existingLogs =
+    existing?.logs && typeof existing.logs === "object"
+      ? (existing.logs as Record<string, unknown>)
+      : {}
+  const logId = `log_${now}_${randomUUID().slice(0, 6)}`
+
+  return {
+    ...(existing ?? {}),
+    registration_no: input.registration_no.trim(),
+    name,
+    contact: input.contact.trim(),
+    email: input.email.trim().toLowerCase(),
+    subdivision: input.subdivision.trim() || "Hillcrest",
+    barangay: input.barangay.trim() || "Barangay 173 NCR-Caloocan City",
+    street: input.street.trim(),
+    house_number: input.house_number.trim(),
+    blk: input.blk.trim(),
+    lot: input.lot.trim(),
+    first_name: input.first_name.trim(),
+    middle_name: input.middle_name.trim(),
+    last_name: input.last_name.trim(),
+    suffix_name: input.suffix_name.trim(),
+    no_of_residents: input.no_of_residents,
+    ownership,
+    owner: ownership === "Owner",
+    non_occupant: ownership === "Non-Occupant",
+    tenant: ownership === "Tenant",
+    two_wheels: input.two_wheels,
+    four_wheels: input.four_wheels,
+    eight_wheels: input.eight_wheels,
+    active: input.active,
+    is_deleted:
+      existing?.is_deleted === 1 || existing?.is_deleted === true ? 1 : 0,
+    created_at:
+      typeof existing?.created_at === "number" ? existing.created_at : now,
+    created_by:
+      typeof existing?.created_by === "string"
+        ? existing.created_by
+        : session.userId,
+    added_by:
+      typeof existing?.added_by === "string" && existing.added_by
+        ? existing.added_by
+        : session.name || session.email,
+    updated_at: now,
+    updated_by: session.userId,
+    logs: {
+      ...existingLogs,
+      [logId]: buildLogEntry(logAction, logDetails, session, now),
+    },
+  }
+}
+
+export async function GET() {
+  const session = await getCurrentSession()
+  if (
+    !session ||
+    !(
+      (await canAccessFromDatabase(session.role, "residence", "page")) ||
+      (await canAccessFromDatabase(session.role, "residence", "view"))
+    )
+  ) {
+    return Response.json(
+      { error: "You do not have permission to view residences." },
+      { status: 403 }
+    )
+  }
+
+  const residences = await loadResidences(session.role)
+  return Response.json(
+    { residences },
+    { headers: { "Cache-Control": "no-store" } }
+  )
+}
+
+export async function POST(request: Request) {
+  try {
+    const session = await getCurrentSession()
+    if (
+      !session ||
+      !(await canAccessFromDatabase(session.role, "residence", "add"))
+    ) {
+      return Response.json(
+        { error: "You are not allowed to create or import residences." },
+        { status: 403 }
+      )
+    }
+
+    const body = await request.json()
+    const db = getAdminDatabase()
+    const now = Date.now()
+    const existingSnap = await db.ref("residences").get()
+    const existingAll = (existingSnap.val() ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+
+    if (body && typeof body === "object" && "items" in body) {
+      const { items } = z
+        .object({
+          items: z
+            .array(residenceInputSchema)
+            .min(1, "Provide at least one residence record to import.")
+            .max(1000),
+        })
+        .parse(body)
+
+      const updates: Record<string, unknown> = {}
+      for (const item of items) {
+        const key = normalizeRegistrationKey(item.registration_no)
+        if (!key) continue
+        updates[`residences/${key}`] = buildResidencePayload(
+          item,
+          session,
+          now,
+          existingAll[key] ? "Imported Update" : "Imported Residence",
+          `Imported record for DSHUD NCR Registration No. ${item.registration_no.trim()}.`,
+          existingAll[key]
+        )
+      }
+
+      await db.ref().update(updates)
+      return Response.json({
+        success: true,
+        imported: Object.keys(updates).length,
+      })
+    }
+
+    const input = residenceInputSchema.parse(body)
+    const key = normalizeRegistrationKey(input.registration_no)
+    if (!key) {
+      return Response.json(
+        { error: "Enter a valid DSHUD NCR Registration No." },
+        { status: 400 }
+      )
+    }
+
+    const duplicate = Object.entries(existingAll).some(
+      ([id, rec]) =>
+        id === key ||
+        String(rec?.registration_no ?? "")
+          .trim()
+          .toLowerCase() === input.registration_no.trim().toLowerCase()
+    )
+    if (duplicate) {
+      return Response.json(
+        {
+          error:
+            "A residence with that DSHUD NCR Registration No. already exists.",
+        },
+        { status: 409 }
+      )
+    }
+
+    await db
+      .ref(`residences/${key}`)
+      .set(
+        buildResidencePayload(
+          input,
+          session,
+          now,
+          "Created Residence",
+          `Created residence record ${input.registration_no.trim()}.`
+        )
+      )
+
+    return Response.json({ success: true, id: key })
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return Response.json(
+        { error: error.issues[0]?.message || "Check the residence fields." },
+        { status: 400 }
+      )
+    }
+    console.error("Create/import residence failed", error)
+    return Response.json(
+      { error: "Unable to save residence data." },
+      { status: 500 }
+    )
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await getCurrentSession()
+    if (!session) {
+      return Response.json(
+        { error: "You are not allowed to update residences." },
+        { status: 403 }
+      )
+    }
+
+    const body = (await request.json()) as Record<string, unknown>
+    const isAddPayment = body.action === "add_payment"
+    const isEditPayment = body.action === "edit_payment"
+    const isApprovePayment = body.action === "approve_payment"
+    const isRestore = body.action === "restore"
+    const allowed = isAddPayment
+      ? (await canAccessFromDatabase(session.role, "residence", "add")) ||
+        (await canAccessFromDatabase(session.role, "residence", "edit")) ||
+        (await canAccessFromDatabase(session.role, "paymentRecord", "add")) ||
+        (await canAccessFromDatabase(session.role, "paymentRecord", "edit"))
+      : isEditPayment || isApprovePayment
+        ? (await canAccessFromDatabase(session.role, "residence", "edit")) ||
+          (await canAccessFromDatabase(session.role, "paymentRecord", "edit"))
+        : isRestore
+          ? (await canAccessFromDatabase(
+              session.role,
+              "archiveResidence",
+              "edit"
+            )) ||
+            (await canAccessFromDatabase(session.role, "residence", "edit"))
+          : await canAccessFromDatabase(session.role, "residence", "edit")
+
+    if (!allowed) {
+      return Response.json(
+        { error: "You are not allowed to perform this action on residences." },
+        { status: 403 }
+      )
+    }
+
+    const id = String(body.id ?? "").trim()
+    if (!id) {
+      return Response.json(
+        { error: "Residence ID is required." },
+        { status: 400 }
+      )
+    }
+
+    const db = getAdminDatabase()
+    const existingSnap = await db.ref("residences").get()
+    const existingAll = (existingSnap.val() ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+    const current = existingAll[id]
+    if (!current) {
+      return Response.json({ error: "Residence not found." }, { status: 404 })
+    }
+
+    const now = Date.now()
+    const logId = `log_${now}_${randomUUID().slice(0, 6)}`
+
+    // Restore Archived Residence (is_deleted = 0)
+    if (body.action === "restore") {
+      await db.ref(`residences/${id}`).update({
+        is_deleted: 0,
+        deleted_at: null,
+        deleted_by: null,
+        [`logs/${logId}`]: buildLogEntry(
+          "Restored Residence",
+          "Restored residence from archive (is_deleted = 0).",
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true })
+    }
+
+    // Add Payment Record
+    if (body.action === "add_payment") {
+      const payment = paymentInputSchema.parse(body)
+      const dateStamp = new Date(now)
+        .toISOString()
+        .slice(0, 10)
+        .replaceAll("-", "")
+      const autoRef = `OR-${dateStamp}-${randomUUID().slice(0, 6).toUpperCase()}`
+
+      const effectiveStatus: "Paid" | "Pending" =
+        session.role === 1
+          ? payment.status
+          : session.role === 2
+            ? "Paid"
+            : "Pending"
+
+      const collectorNote = "For approval by Admin"
+      const effectiveNotes =
+        session.role === 3
+          ? payment.notes
+            ? `${payment.notes} (${collectorNote})`
+            : collectorNote
+          : payment.notes
+
+      const paymentId = `pay_${now}_${randomUUID().slice(0, 6)}`
+      const actorName = session.name || session.email
+      const initialData = {
+        reference_no: autoRef,
+        description: payment.description,
+        applicable_period: payment.applicable_period,
+        amount: payment.amount,
+        paid_at: payment.paid_at,
+        status: effectiveStatus,
+        notes: effectiveNotes,
+      }
+      await db.ref(`residences/${id}`).update({
+        [`payments/${paymentId}`]: {
+          ...initialData,
+          period_from: payment.period_from,
+          period_to: payment.period_to,
+          added_by: actorName,
+          created_at: now,
+          logs: {
+            [logId]: {
+              action: "Created",
+              actor_name: actorName,
+              actor_id: session.userId,
+              created_at: now,
+              summary: `Created payment ${autoRef} (${payment.applicable_period})`,
+              data: initialData,
+            },
+          },
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Payment Recorded",
+          `Added payment ${autoRef} (${payment.description} · ${payment.applicable_period}) - PHP ${payment.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} [${effectiveStatus}]${effectiveNotes ? ` — ${effectiveNotes}` : ""}.`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true, reference_no: autoRef })
+    }
+
+    // Edit Existing Payment Record
+    if (body.action === "edit_payment") {
+      const editInput = editPaymentSchema.parse(body)
+      const paymentsMap =
+        current.payments && typeof current.payments === "object"
+          ? (current.payments as Record<string, Record<string, unknown>>)
+          : {}
+      const targetPayment = paymentsMap[editInput.payment_id]
+      if (!targetPayment) {
+        return Response.json(
+          { error: "Payment record not found." },
+          { status: 404 }
+        )
+      }
+
+      const refNo = String(
+        targetPayment.reference_no ?? editInput.payment_id
+      ).trim()
+      const previousData = {
+        reference_no: refNo,
+        description: String(targetPayment.description ?? "").trim(),
+        applicable_period: String(targetPayment.applicable_period ?? "").trim(),
+        amount: Number(targetPayment.amount ?? 0) || 0,
+        paid_at: String(targetPayment.paid_at ?? "").trim(),
+        status:
+          targetPayment.status === "Pending"
+            ? ("Pending" as const)
+            : ("Paid" as const),
+        notes: String(targetPayment.notes ?? "").trim(),
+      }
+
+      const effectiveStatus: "Paid" | "Pending" =
+        session.role === 3 ? "Pending" : editInput.status
+      const newData = {
+        reference_no: refNo,
+        description: editInput.description,
+        applicable_period: editInput.applicable_period,
+        amount: editInput.amount,
+        paid_at: editInput.paid_at,
+        status: effectiveStatus,
+        notes: editInput.notes,
+      }
+
+      const actorName = session.name || session.email
+      await db.ref(`residences/${id}`).update({
+        [`payments/${editInput.payment_id}/description`]: newData.description,
+        [`payments/${editInput.payment_id}/applicable_period`]:
+          newData.applicable_period,
+        [`payments/${editInput.payment_id}/period_from`]: editInput.period_from,
+        [`payments/${editInput.payment_id}/period_to`]: editInput.period_to,
+        [`payments/${editInput.payment_id}/amount`]: newData.amount,
+        [`payments/${editInput.payment_id}/paid_at`]: newData.paid_at,
+        [`payments/${editInput.payment_id}/status`]: newData.status,
+        [`payments/${editInput.payment_id}/notes`]: newData.notes,
+        [`payments/${editInput.payment_id}/updated_by`]: actorName,
+        [`payments/${editInput.payment_id}/updated_at`]: now,
+        [`payments/${editInput.payment_id}/logs/${logId}`]: {
+          action: "Edited",
+          actor_name: actorName,
+          actor_id: session.userId,
+          created_at: now,
+          summary: `Edited payment ${refNo} (${newData.applicable_period}) — PHP ${newData.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} [${newData.status}]`,
+          data: newData,
+          previous_data: previousData,
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Payment Edited",
+          `Edited payment ${refNo} (${newData.description} · ${newData.applicable_period}) - PHP ${newData.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} [${newData.status}].`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true })
+    }
+
+    // Approve Pending Payment Record (Root or Admin)
+    if (body.action === "approve_payment") {
+      if (session.role > 2) {
+        return Response.json(
+          { error: "Only Admin or Root can approve pending payments." },
+          { status: 403 }
+        )
+      }
+      const { payment_id } = approvePaymentSchema.parse(body)
+      const paymentsMap =
+        current.payments && typeof current.payments === "object"
+          ? (current.payments as Record<string, Record<string, unknown>>)
+          : {}
+      const targetPayment = paymentsMap[payment_id]
+      if (!targetPayment) {
+        return Response.json(
+          { error: "Payment record not found." },
+          { status: 404 }
+        )
+      }
+      const refNo = String(targetPayment.reference_no ?? payment_id).trim()
+      const approverLabel = session.name || session.email
+      const updatedNotes = `Approved by Admin (${approverLabel})`
+      const previousData = {
+        reference_no: refNo,
+        description: String(targetPayment.description ?? "").trim(),
+        applicable_period: String(targetPayment.applicable_period ?? "").trim(),
+        amount: Number(targetPayment.amount ?? 0) || 0,
+        paid_at: String(targetPayment.paid_at ?? "").trim(),
+        status:
+          targetPayment.status === "Pending"
+            ? ("Pending" as const)
+            : ("Paid" as const),
+        notes: String(targetPayment.notes ?? "").trim(),
+      }
+      const approvedData = {
+        ...previousData,
+        status: "Paid" as const,
+        notes: updatedNotes,
+      }
+      await db.ref(`residences/${id}`).update({
+        [`payments/${payment_id}/status`]: "Paid",
+        [`payments/${payment_id}/notes`]: updatedNotes,
+        [`payments/${payment_id}/approved_by`]: approverLabel,
+        [`payments/${payment_id}/approved_at`]: now,
+        [`payments/${payment_id}/updated_by`]: approverLabel,
+        [`payments/${payment_id}/updated_at`]: now,
+        [`payments/${payment_id}/logs/${logId}`]: {
+          action: "Approved",
+          actor_name: approverLabel,
+          actor_id: session.userId,
+          created_at: now,
+          summary: `Approved payment ${refNo} as Paid`,
+          data: approvedData,
+          previous_data: previousData,
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Payment Approved",
+          `Approved payment ${refNo} as Paid.`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true })
+    }
+
+    // Update Map Info
+    if (body.action === "update_map") {
+      const mapInfo = mapUpdateSchema.parse(body)
+      await db.ref(`residences/${id}`).update({
+        blk: mapInfo.block,
+        lot: mapInfo.lot,
+        street: mapInfo.phase,
+        map_info: {
+          block: mapInfo.block,
+          lot: mapInfo.lot,
+          phase: mapInfo.phase,
+          latitude: mapInfo.latitude,
+          longitude: mapInfo.longitude,
+          notes: mapInfo.notes,
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Map Updated",
+          `Updated residence map details (Blk ${mapInfo.block || "—"}, Lot ${mapInfo.lot || "—"}).`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true })
+    }
+
+    // Status-only toggle (Set active / Set inactive)
+    if (
+      Object.keys(body).length === 2 &&
+      "id" in body &&
+      typeof body.active === "boolean"
+    ) {
+      await db.ref(`residences/${id}`).update({
+        active: body.active,
+        [`logs/${logId}`]: buildLogEntry(
+          body.active ? "Activated Residence" : "Deactivated Residence",
+          `Residence status changed to ${body.active ? "Active" : "Inactive"}.`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true })
+    }
+
+    const input = residenceInputSchema.parse({
+      ...current,
+      ...body,
+    })
+    const nextKey = normalizeRegistrationKey(input.registration_no)
+    if (!nextKey) {
+      return Response.json(
+        { error: "Enter a valid DSHUD NCR Registration No." },
+        { status: 400 }
+      )
+    }
+
+    const duplicate = Object.entries(existingAll).some(
+      ([existingId, rec]) =>
+        existingId !== id &&
+        (existingId === nextKey ||
+          String(rec?.registration_no ?? "")
+            .trim()
+            .toLowerCase() === input.registration_no.trim().toLowerCase())
+    )
+    if (duplicate) {
+      return Response.json(
+        {
+          error:
+            "Another residence already uses that DSHUD NCR Registration No.",
+        },
+        { status: 409 }
+      )
+    }
+
+    const payload = buildResidencePayload(
+      input,
+      session,
+      now,
+      "Updated Residence",
+      `Updated residence details for ${input.registration_no.trim()}.`,
+      current
+    )
+    const updates: Record<string, unknown> = {
+      [`residences/${nextKey}`]: payload,
+    }
+    if (nextKey !== id) {
+      updates[`residences/${id}`] = null
+    }
+
+    await db.ref().update(updates)
+    return Response.json({ success: true, id: nextKey })
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return Response.json(
+        { error: error.issues[0]?.message || "Check the residence fields." },
+        { status: 400 }
+      )
+    }
+    console.error("Update residence failed", error)
+    return Response.json(
+      { error: "Unable to update residence." },
+      { status: 500 }
+    )
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const session = await getCurrentSession()
+    if (
+      !session ||
+      !(await canAccessFromDatabase(session.role, "residence", "delete"))
+    ) {
+      return Response.json(
+        { error: "You are not allowed to delete residences." },
+        { status: 403 }
+      )
+    }
+
+    const { id } = z
+      .object({ id: z.string().trim().min(1) })
+      .parse(await request.json())
+
+    const db = getAdminDatabase()
+    const current = (await db.ref(`residences/${id}`).get()).val()
+    if (!current) {
+      return Response.json({ error: "Residence not found." }, { status: 404 })
+    }
+
+    const now = Date.now()
+    const logId = `log_${now}_${randomUUID().slice(0, 6)}`
+    await db.ref(`residences/${id}`).update({
+      is_deleted: 1,
+      deleted_at: now,
+      deleted_by: session.name || session.email,
+      updated_at: now,
+      updated_by: session.userId,
+      [`logs/${logId}`]: buildLogEntry(
+        "Archived Residence",
+        "Moved residence to archive (is_deleted = 1).",
+        session,
+        now
+      ),
+    })
+    return Response.json({ success: true })
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return Response.json(
+        { error: error.issues[0]?.message || "Invalid residence ID." },
+        { status: 400 }
+      )
+    }
+    console.error("Delete residence failed", error)
+    return Response.json(
+      { error: "Unable to delete residence." },
+      { status: 500 }
+    )
+  }
+}

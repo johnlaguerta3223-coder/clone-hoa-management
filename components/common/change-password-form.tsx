@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { confirmPasswordReset, verifyPasswordResetCode } from "firebase/auth"
-import { LoaderCircle } from "lucide-react"
+import { Eye, EyeOff, LoaderCircle } from "lucide-react"
 import { auth } from "@/lib/firebase"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +16,7 @@ export function ChangePasswordForm({ code }: { code: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -109,17 +110,34 @@ export function ChangePasswordForm({ code }: { code: string }) {
         <form onSubmit={submit} className="space-y-5">
           <Field>
             <FieldLabel htmlFor="new-password">New password</FieldLabel>
-            <Input
-              id="new-password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              required
-              disabled={busy}
-              aria-describedby="password-help"
-            />
+            <div className="relative">
+              <Input
+                id="new-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                className="pr-11"
+                minLength={8}
+                maxLength={128}
+                required
+                disabled={busy}
+                aria-describedby="password-help"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={busy}
+                className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+              </button>
+            </div>
             <p id="password-help" className="text-xs text-muted-foreground">
               Use at least 8 characters.
             </p>
@@ -128,40 +146,55 @@ export function ChangePasswordForm({ code }: { code: string }) {
             <FieldLabel htmlFor="confirm-password">
               Confirm new password
             </FieldLabel>
-            <Input
-              id="confirm-password"
-              name="confirmPassword"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              required
-              disabled={busy}
-            />
+            <div className="relative">
+              <Input
+                id="confirm-password"
+                name="confirmPassword"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                className="pr-11"
+                minLength={8}
+                maxLength={128}
+                required
+                disabled={busy}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                disabled={busy}
+                className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
+                aria-pressed={showConfirmPassword}
+              >
+                {showConfirmPassword ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+              </button>
+            </div>
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={showPassword}
-              onChange={(event) => setShowPassword(event.target.checked)}
-            />
-            Show passwords
-          </label>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" className="w-full text-sm" disabled={busy}>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full text-sm"
+            disabled={busy}
+          >
             {busy && <LoaderCircle className="animate-spin" />}
             {busy ? "Changing password..." : "Change password"}
           </Button>
         </form>
       )}
-      <Link
-        href="/login"
-        className="flex justify-center"
-      >
+      <Link href="/login" className="flex justify-center">
         <Button type="button" variant="link" className="text-sm">
           Back to login
         </Button>

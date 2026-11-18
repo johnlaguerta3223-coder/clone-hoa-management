@@ -2,14 +2,21 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Users,
-  FileText,
   Settings,
-  GraduationCap,
-  ClipboardCheck,
   UserRound,
+  House,
+  CreditCard,
+  Archive,
+  Megaphone,
+  ClipboardList,
 } from "lucide-react"
-import { type AccessRole } from "@/lib/access-control"
+import {
+  canAccess,
+  type AccessRole,
+  type PermissionMatrix,
+} from "@/lib/access-control"
 import { navigationFor } from "@/lib/workspace"
+
 const baseNavigation = [
   {
     title: "Dashboard",
@@ -25,30 +32,35 @@ const baseNavigation = [
   },
 ]
 
-const visibleNavigation = new Set([
-  "/accounts",
-  "/terms-and-conditions",
-  "/access-roles",
-  "/profile",
-])
-
-export function sidebarNavigation(accessRole: AccessRole) {
+export function sidebarNavigation(
+  accessRole: AccessRole,
+  matrix?: PermissionMatrix
+) {
   return [
-    baseNavigation[0],
-    ...navigationFor(accessRole).filter((item) => visibleNavigation.has(item.href)).map((item) => ({
+    ...(canAccess(accessRole, baseNavigation[0].permission, "page", matrix)
+      ? [baseNavigation[0]]
+      : []),
+    ...navigationFor(accessRole, matrix).map((item) => ({
       ...item,
-      icon: item.href.includes("report")
-        ? FileText
-        : item.group === "Manage System"
+      icon:
+        item.group === "Manage System"
           ? Settings
-          : item.href.includes("teacher") || item.href.includes("advisory")
-            ? GraduationCap
-            : item.href.includes("clearance") || item.href.includes("records")
-              ? ClipboardCheck
-              : item.href.includes("profile")
-                ? UserRound
-                : Users,
+          : item.href.includes("profile")
+            ? UserRound
+            : item.href.includes("collector-payments")
+              ? ClipboardList
+              : item.href.includes("payment-record")
+                ? CreditCard
+                : item.href.includes("announcements")
+                  ? Megaphone
+                  : item.href.includes("archive-residence")
+                    ? Archive
+                    : item.href.includes("residence")
+                      ? House
+                      : Users,
     })),
-    ...(accessRole === 1 ? [baseNavigation[1]] : []),
+    ...(canAccess(accessRole, baseNavigation[1].permission, "page", matrix)
+      ? [baseNavigation[1]]
+      : []),
   ]
 }

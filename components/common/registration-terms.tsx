@@ -1,4 +1,5 @@
 "use client"
+
 import { useEffect, useState } from "react"
 import {
   Dialog,
@@ -14,20 +15,30 @@ import { Button } from "@/components/ui/button"
 import { requestJson } from "@/services/api-client"
 import type { Terms } from "@/lib/terms"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "../ui/label"
+import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
+
+const DEFAULT_HOA_TERMS: Terms = {
+  version: "default-v1",
+  title: "UHVHAI HOA Terms and Conditions",
+  content:
+    "By registering a Residence account in the UHVHAI HOA Management System, you confirm that the DSHUD NCR Registration No. and account details you provide are accurate and belong to your household.\n\n1. Account Responsibility: You are responsible for maintaining the confidentiality of your username and password.\n2. Accurate Information: Residence records and contact information must be kept accurate for official HOA communications.\n3. Community Policies: Use of this portal is subject to the rules, regulations, and policies of the UHVHAI Homeowners Association.\n4. Data Privacy: Information collected is used strictly for HOA administration, homeowner verification, and community management.",
+  published_at: 0,
+}
 
 export function RegistrationTerms({
   acceptedVersion,
   onAccept,
+  disabled = false,
 }: {
   acceptedVersion: string
   onAccept: (version: string) => void
+  disabled?: boolean
 }) {
-  const [terms, setTerms] = useState<Terms | null>(null)
+  const [terms, setTerms] = useState<Terms>(DEFAULT_HOA_TERMS)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [attempt, setAttempt] = useState(0)
+  const [open, setOpen] = useState(false)
+
   useEffect(() => {
     let active = true
     requestJson<{ terms: Terms | null }>(
@@ -35,88 +46,93 @@ export function RegistrationTerms({
       { cache: "no-store" },
       "Unable to load the agreement."
     )
-      .then(({ terms }) => {
-        if (active) setTerms(terms)
+      .then(({ terms: loadedTerms }) => {
+        if (active && loadedTerms) {
+          setTerms(loadedTerms)
+        }
       })
-      .catch((error) => {
-        if (active)
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load the agreement."
-          )
-      })
+      .catch(() => {})
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [attempt])
+  }, [])
+
+  const isAccepted = Boolean(terms && acceptedVersion === terms.version)
+
   return (
-    <div className="space-y-3 rounded-lg border p-4">
-      <Dialog>
-        <DialogTrigger asChild>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={loading || !terms}
-          >
-            View Terms and Service Agreement
-          </Button>
-        </DialogTrigger>
-
-        <DialogContent className="flex h-[85svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-          <DialogHeader className="shrink-0 p-5 pr-12">
-            <DialogTitle className="flex shrink-0 items-center gap-2 pr-8 text-xl font-semibold">
-              <Handshake className="size-5" />
-              {terms?.title}
-            </DialogTitle>
-            <DialogDescription className="shrink-0 text-sm">
-              Please read this agreement before creating your account.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ScrollArea className="min-h-0 flex-1 px-5 pb-5">
-            <div className="pr-4 text-sm leading-6 break-words whitespace-pre-wrap">
-              {terms?.content}
-            </div>
-          </ScrollArea>
-          <DialogFooter className="shrink-0" showCloseButton />
-        </DialogContent>
-      </Dialog>
-      {loading ? (
-        <p role="status" className="text-sm">
-          Loading agreement...
-        </p>
-      ) : error || !terms ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">
-            {error ||
-              "The school has not published an agreement yet. Please try registering later."}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setLoading(true)
-              setError("")
-              setAttempt((n) => n + 1)
-            }}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : null}
-      <Label className="flex items-start gap-2 text-sm">
+    <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+      <div className="flex items-start gap-2.5">
         <Checkbox
-          checked={Boolean(terms && acceptedVersion === terms.version)}
+          id="accept-terms"
+          disabled={disabled || loading}
+          checked={isAccepted}
           onCheckedChange={(checked) =>
-            onAccept(checked && terms ? terms.version : "")
+            onAccept(checked === true ? terms.version : "")
           }
+          className="mt-0.5"
         />
-        I understand and agree to the Terms and Service Agreement.
-      </Label>
+        <div className="grid gap-1 text-xs leading-relaxed">
+          <Label
+            htmlFor="accept-terms"
+            className="cursor-pointer text-xs font-normal leading-relaxed"
+          >
+            I have read and agree to the{" "}
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  disabled={loading}
+                  className="font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  Terms and Conditions
+                </button>
+              </DialogTrigger>
+
+              <DialogContent className="flex h-[80svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                <DialogHeader className="shrink-0 border-b p-5 pr-12">
+                  <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
+                    <Handshake className="size-5 text-primary" />
+                    {terms.title}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs">
+                    Please read these terms and conditions before registering
+                    your residence account.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <ScrollArea className="min-h-0 flex-1 px-5 py-4">
+                  <div className="pr-4 text-sm leading-6 break-words whitespace-pre-wrap">
+                    {terms.content}
+                  </div>
+                </ScrollArea>
+
+                <DialogFooter className="shrink-0 border-t p-4 sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setOpen(false)}
+                  >
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      onAccept(terms.version)
+                      setOpen(false)
+                    }}
+                  >
+                    I Agree
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            .
+          </Label>
+        </div>
+      </div>
     </div>
   )
 }

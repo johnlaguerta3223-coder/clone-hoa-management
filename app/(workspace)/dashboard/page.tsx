@@ -2,18 +2,26 @@ import Link from "next/link"
 import {
   ArrowRight,
   Building2,
+  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
+  FileText,
+  MapPin,
   Megaphone,
+  Receipt,
   ShieldCheck,
+  User,
   UserCheck,
   Users,
+  Wallet,
   XCircle,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DisplayValue } from "@/components/ui/display-value"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { UserBanner } from "@/components/workspace/dashboard/user-banner.card"
 import { requirePageAccess } from "@/lib/session"
 import { loadWorkspace } from "@/lib/workspace-data"
 import type { ResidencePaymentRecord, ResidenceRecord } from "@/lib/workspace"
@@ -74,17 +82,28 @@ export default async function DashboardPage() {
     )
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
 
+  // Calculate Total Paid and Total Pending amounts & counts across active residences
+  const totalPaidAmount = allPayments
+    .filter((p) => p.status === "Paid")
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+  const totalPaidCount = allPayments.filter((p) => p.status === "Paid").length
+
+  const totalPendingAmount = allPayments
+    .filter((p) => p.status === "Pending")
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+  const totalPendingCount = allPayments.filter((p) => p.status === "Pending").length
+
   // Match residence record for role === 4 (Residence user)
   const myResidence =
     session.role === 4
-      ? activeResidences.find(
+      ? (activeResidences.find(
           (r) =>
             r.account_id === session.userId ||
             (r.email &&
               session.email &&
               r.email.toLowerCase() === session.email.toLowerCase()) ||
             r.name.toLowerCase() === session.name.toLowerCase()
-        ) ?? null
+        ) ?? null)
       : null
 
   const residentPayments: DashboardPaymentItem[] = myResidence
@@ -94,138 +113,166 @@ export default async function DashboardPage() {
           residence: myResidence,
         }))
         .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
-    : allPayments.slice(0, 10)
+    : allPayments.slice(0, 15)
 
   const unpaidResidencesCount = activeResidences.filter(
     (res) => !(res.payments ?? []).some((p) => p.status === "Paid")
-  ).length
-  const pendingApprovalCount = allPayments.filter(
-    (p) => p.status === "Pending"
   ).length
 
   const isRootOrAdmin = session.role === 1 || session.role === 2
   const isCollector = session.role === 3
   const isResidence = session.role === 4
 
+  const displayedPayments = isResidence ? residentPayments : allPayments.slice(0, 15)
+
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="border-l-4 border-primary pl-4">
-          <Badge className="text-xs">{session.roleLabel}</Badge>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-accent-foreground">
-            Welcome, {session.name}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            United Homeowners of Vista Verde Executive Village Association Inc.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isRootOrAdmin ? (
-            <>
-              <Button asChild size="sm" variant="outline">
-                <Link href="/announcements">
-                  <Megaphone className="mr-1.5 size-4" />
-                  Manage Announcements
-                </Link>
-              </Button>
-              <Button asChild size="sm">
-                <Link href="/payment-record">
-                  <CreditCard className="mr-1.5 size-4" />
-                  Payment Records
-                </Link>
-              </Button>
-            </>
-          ) : null}
-          {isCollector ? (
-            <Button asChild size="sm">
-              <Link href="/collector-payments">
-                <CreditCard className="mr-1.5 size-4" />
-                Collector Payment List
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      {/* Header Banner */}
+      <UserBanner
+        name={session.name}
+        role={session.role}
+        roleLabel={session.roleLabel}
+        totalAnnouncements={activeAnnouncements.length}
+        pendingPaymentsCount={totalPendingCount}
+        unpaidCount={unpaidResidencesCount}
+      />
 
       {/* ROOT & ADMIN SUMMARY CARDS */}
       {isRootOrAdmin ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Admin
+        <div className="space-y-3">
+          {/* Top row: People / Accounts */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Total Admin
+                </p>
+                <ShieldCheck className="size-4 text-primary" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-foreground">
+                {totalAdmin}
               </p>
-              <ShieldCheck className="size-4 text-primary" />
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Administrator accounts
+              </p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-foreground">
-              {totalAdmin}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Administrator accounts
-            </p>
+
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Total Collector
+                </p>
+                <UserCheck className="size-4 text-blue-600" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-foreground">
+                {totalCollector}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Authorized dues collectors
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Total Residence
+                </p>
+                <Building2 className="size-4 text-indigo-600" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-foreground">
+                {totalResidence}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Registered households
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-primary p-4 shadow-xs text-primary-foreground">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold tracking-wider uppercase opacity-90">
+                  Total Active
+                </p>
+                <CheckCircle2 className="size-4" />
+              </div>
+              <p className="mt-2 text-2xl font-bold">
+                {totalActive}
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                {activeResidencesCount} Residences • {activeAccountsCount} Accounts
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-destructive p-4 shadow-xs text-destructive-foreground">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold tracking-wider uppercase opacity-90">
+                  Total Not Active
+                </p>
+                <XCircle className="size-4" />
+              </div>
+              <p className="mt-2 text-2xl font-bold">
+                {totalNotActive}
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                {inactiveResidencesCount} Residences • {inactiveAccountsCount} Accounts
+              </p>
+            </div>
           </div>
 
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Collector
-              </p>
-              <UserCheck className="size-4 text-blue-600" />
+          {/* Dues & Remittance Summary Cards: Total Paid & Total Pending */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-emerald-300/80 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-900/60 p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                    <CheckCircle2 className="size-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold tracking-wider uppercase text-emerald-800 dark:text-emerald-300">
+                      Total Paid Dues
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {totalPaidCount} verified payment transaction{totalPaidCount === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                </div>
+                <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+                  Paid
+                </Badge>
+              </div>
+              <div className="mt-3 flex items-baseline justify-between border-t border-emerald-200/60 dark:border-emerald-900/40 pt-2">
+                <span className="text-xs text-muted-foreground">Total Collected</span>
+                <span className="font-mono text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">
+                  ₱{totalPaidAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-bold text-foreground">
-              {totalCollector}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Authorized dues collectors
-            </p>
-          </div>
 
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Residence
-              </p>
-              <Building2 className="size-4 text-indigo-600" />
+            <div className="rounded-xl border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/20 dark:border-amber-900/60 p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500 text-white">
+                    <Clock className="size-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold tracking-wider uppercase text-amber-900 dark:text-amber-300">
+                      Total Pending Dues
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {totalPendingCount} pending verification by Admin
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="outline" className="border-amber-400 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  Pending
+                </Badge>
+              </div>
+              <div className="mt-3 flex items-baseline justify-between border-t border-amber-200/60 dark:border-amber-900/40 pt-2">
+                <span className="text-xs text-muted-foreground">Pending Approval</span>
+                <span className="font-mono text-2xl font-extrabold text-amber-700 dark:text-amber-300">
+                  ₱{totalPendingAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-bold text-foreground">
-              {totalResidence}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Registered households
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                Total Active
-              </p>
-              <CheckCircle2 className="size-4 text-emerald-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-emerald-700">
-              {totalActive}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {activeResidencesCount} Residences • {activeAccountsCount} Accounts
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
-                Total Not Active
-              </p>
-              <XCircle className="size-4 text-amber-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-amber-700">
-              {totalNotActive}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {inactiveResidencesCount} Residences • {inactiveAccountsCount}{" "}
-              Accounts
-            </p>
           </div>
         </div>
       ) : null}
@@ -235,7 +282,7 @@ export default async function DashboardPage() {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-red-700">
+              <p className="text-xs font-semibold tracking-wider text-red-700 uppercase">
                 Unpaid Residences
               </p>
               <XCircle className="size-4 text-red-600" />
@@ -250,13 +297,13 @@ export default async function DashboardPage() {
 
           <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+              <p className="text-xs font-semibold tracking-wider text-amber-800 uppercase">
                 Pending Approval
               </p>
               <Clock className="size-4 text-amber-600" />
             </div>
             <p className="mt-2 text-2xl font-bold text-amber-700">
-              {pendingApprovalCount}
+              {totalPendingCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Payments awaiting Admin verification
@@ -265,7 +312,7 @@ export default async function DashboardPage() {
 
           <div className="rounded-xl border border-border/80 bg-card p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 Total Residence
               </p>
               <Users className="size-4 text-primary" />
@@ -285,7 +332,7 @@ export default async function DashboardPage() {
         <div className="rounded-xl border border-border/80 bg-muted/20 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 My Household Record
               </p>
               <h2 className="mt-0.5 text-lg font-semibold text-foreground">
@@ -308,270 +355,243 @@ export default async function DashboardPage() {
                   .join(", ")}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col items-end gap-2">
               <Badge variant={myResidence.active ? "default" : "outline"}>
                 {myResidence.active ? "Active Member" : "Inactive"}
               </Badge>
-              <Badge variant="secondary">
+              <span className="text-base">
                 Total Paid: ₱
                 {(myResidence.payments ?? [])
                   .filter((p) => p.status === "Paid")
                   .reduce((sum, p) => sum + (p.amount || 0), 0)
                   .toLocaleString()}
-              </Badge>
+              </span>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* LATEST ANNOUNCEMENTS */}
-      <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
-          <div className="flex items-center gap-2">
-            <Megaphone className="size-4 text-primary" />
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                Latest Announcements
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Community advisories, meeting notices, and dues reminders
-              </p>
-            </div>
-          </div>
-          {isRootOrAdmin ? (
-            <Button asChild variant="ghost" size="xs">
-              <Link href="/announcements" className="gap-1">
-                View All Announcements
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-
-        {activeAnnouncements.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border/70 p-8 text-center text-sm text-muted-foreground">
-            No active community announcements at the moment.
-          </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {activeAnnouncements.slice(0, 6).map((announcement) => (
-              <div
-                key={announcement.id}
-                className="flex flex-col justify-between rounded-xl border border-border/80 bg-muted/15 p-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge
-                      variant={
-                        announcement.category === "Urgent"
-                          ? "destructive"
-                          : "secondary"
-                      }
-                      className="text-[11px]"
-                    >
-                      {announcement.category}
-                    </Badge>
-                    <span className="text-[11px] text-muted-foreground">
-                      {new Date(announcement.created_at).toLocaleDateString(
-                        "en-PH",
-                        {
-                          timeZone: "Asia/Manila",
-                          month: "short",
-                          day: "2-digit",
-                          year: "numeric",
-                        }
-                      )}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {announcement.title}
-                  </h3>
-                  <p className="line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
-                    {announcement.content}
-                  </p>
-                </div>
-                <div className="mt-3 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
-                  Posted by:{" "}
-                  <span className="font-medium text-foreground">
-                    {announcement.author_name}
-                  </span>
-                </div>
+      {/* 2-COLUMN SECTION: ANNOUNCEMENTS (SCROLLAREA) & PAYMENT CARD LIST */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* LATEST ANNOUNCEMENTS WITH SCROLLAREA */}
+        <section className="flex flex-col rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Megaphone className="size-4" />
               </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* LATEST PAYMENT RECORDS (REMITTANCE FORM TABLE) */}
-      <section className="space-y-3 rounded-xl border border-border/80 bg-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
-          <div className="flex items-center gap-2">
-            <CreditCard className="size-4 text-primary" />
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                {isResidence
-                  ? "Latest Payment Records"
-                  : "Latest Payment Records — Remittance Form (Monthly Dues)"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {isResidence
-                  ? "Recent monthly dues and payment statuses recorded for your household"
-                  : "Recent monthly dues payments across registered residences"}
-              </p>
+              <div>
+                <h2 className="text-base font-semibold text-foreground">
+                  Latest Announcements
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Community advisories, meeting notices, and dues reminders
+                </p>
+              </div>
             </div>
+
+            {isRootOrAdmin ? (
+              <Button asChild variant="ghost" size="xs">
+                <Link href="/announcements" className="gap-1 text-xs">
+                  View all
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            ) : null}
           </div>
 
-          {!isResidence ? (
-            <Button asChild variant="ghost" size="xs">
-              <Link
-                href={isCollector ? "/collector-payments" : "/payment-record"}
-                className="gap-1"
-              >
-                {isCollector
-                  ? "Open Collector Payment List"
-                  : "Open Payment Record"}
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-
-        {(isResidence ? residentPayments : allPayments).length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border/70 p-8 text-center text-sm text-muted-foreground">
-            No payment records found yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-border/80">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-muted/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-3 py-2.5">DATE</th>
-                  <th className="px-3 py-2.5">SURNAME</th>
-                  <th className="px-3 py-2.5">FIRST NAME</th>
-                  <th className="px-3 py-2.5">STREET</th>
-                  <th className="px-3 py-2.5 text-center">#</th>
-                  <th className="px-3 py-2.5 text-center">Blk</th>
-                  <th className="px-3 py-2.5 text-center">Lot</th>
-                  <th className="px-3 py-2.5 text-center">OR #</th>
-                  <th className="px-3 py-2.5 text-right">AMOUNT</th>
-                  <th className="px-3 py-2.5">APPLICABLE PERIOD</th>
-                  <th className="px-3 py-2.5">STATUS</th>
-                  <th className="px-3 py-2.5">PREPARED BY</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/70">
-                {(isResidence ? residentPayments : allPayments)
-                  .slice(0, 10)
-                  .map((item) => {
-                    const surname =
-                      item.residence.last_name ||
-                      item.residence.name.split(" ").slice(-1)[0] ||
-                      item.residence.name
-                    const firstName =
-                      item.residence.first_name ||
-                      item.residence.name.split(" ").slice(0, -1).join(" ") ||
-                      "—"
-                    const period = item.applicable_period || ""
-                    const isPrevYear = period.includes("2025")
-
-                    return (
-                      <tr
-                        key={`${item.residence.id}-${item.id}`}
-                        className="hover:bg-muted/30"
-                      >
-                        <td className="whitespace-nowrap px-3 py-2 font-mono">
-                          {formatRemittanceDateStr(
-                            item.paid_at,
-                            item.created_at
+          {activeAnnouncements.length === 0 ? (
+            <div className="my-auto rounded-xl border border-dashed border-border/70 p-8 text-center text-sm text-muted-foreground">
+              No active community announcements at the moment.
+            </div>
+          ) : (
+            <ScrollArea className="h-[460px] pr-3 pt-3">
+              <div className="space-y-3">
+                {activeAnnouncements.map((announcement) => (
+                  <div
+                    key={announcement.id}
+                    className="flex flex-col justify-between rounded-xl border border-border/70 bg-muted/20 p-4 transition-all hover:bg-muted/40 hover:border-border"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge
+                          variant={
+                            announcement.category === "Urgent"
+                              ? "destructive"
+                              : "secondary"
+                          }
+                          className="text-[11px]"
+                        >
+                          {announcement.category}
+                        </Badge>
+                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
+                          <Calendar className="size-3" />
+                          {new Date(announcement.created_at).toLocaleDateString(
+                            "en-PH",
+                            {
+                              timeZone: "Asia/Manila",
+                              month: "short",
+                              day: "2-digit",
+                              year: "numeric",
+                            }
                           )}
-                        </td>
-                        <td className="px-3 py-2 font-semibold text-foreground">
-                          <DisplayValue value={surname} />
-                        </td>
-                        <td className="px-3 py-2">
-                          <DisplayValue value={firstName} />
-                        </td>
-                        <td className="px-3 py-2">
-                          <DisplayValue value={item.residence.street} />
-                        </td>
-                        <td className="px-3 py-2 text-center font-mono">
-                          <DisplayValue value={item.residence.house_number} />
-                        </td>
-                        <td className="px-3 py-2 text-center font-mono">
-                          <DisplayValue value={item.residence.blk} />
-                        </td>
-                        <td className="px-3 py-2 text-center font-mono">
-                          <DisplayValue value={item.residence.lot} />
-                        </td>
-                        <td className="px-3 py-2 text-center font-mono font-semibold text-foreground">
-                          {item.reference_no}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-foreground">
-                          {Number(item.amount || 0).toLocaleString("en-PH", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
-                        </td>
-                        <td className="px-3 py-2">
-                          {period ? (
-                            <span
-                              className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
-                                isPrevYear
-                                  ? "bg-amber-300/80 text-amber-950"
-                                  : "bg-muted text-foreground"
-                              }`}
-                            >
-                              {period}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-foreground leading-snug">
+                        {announcement.title}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground line-clamp-4 whitespace-pre-wrap">
+                        {announcement.content}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <User className="size-3 text-primary" />
+                        Posted by:{" "}
+                        <span className="font-medium text-foreground">
+                          {announcement.author_name}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </section>
+
+        {/* LATEST PAYMENT RECORDS: CARD LIST WITH SCROLLAREA */}
+        <section className="flex flex-col rounded-xl border border-border/80 bg-card p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <CreditCard className="size-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-foreground">
+                  {isResidence
+                    ? "My Payment Records"
+                    : "Latest Payment Records"}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {isResidence
+                    ? "Recent monthly dues recorded for your household"
+                    : "Recent collection records and official receipt entries"}
+                </p>
+              </div>
+            </div>
+
+            {!isResidence ? (
+              <Button asChild variant="ghost" size="xs">
+                <Link
+                  href={isCollector ? "/collector-payments" : "/payment-record"}
+                  className="gap-1 text-xs"
+                >
+                  {isCollector ? "Collector List" : "View all"}
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+
+          {displayedPayments.length === 0 ? (
+            <div className="my-auto rounded-xl border border-dashed border-border/70 p-8 text-center text-sm text-muted-foreground">
+              No payment records found yet.
+            </div>
+          ) : (
+            <ScrollArea className="h-[460px] pr-3 pt-3">
+              <div className="space-y-3">
+                {displayedPayments.map((item) => {
+                  const period = item.applicable_period || ""
+                  const isPaid = item.status === "Paid"
+
+                  return (
+                    <div
+                      key={`${item.residence.id}-${item.id}`}
+                      className="rounded-xl border border-border/70 bg-card p-4 transition-all hover:bg-muted/30 hover:border-border shadow-2xs"
+                    >
+                      {/* Top Row: Resident Name, OR Badge & Status */}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                            <DisplayValue value={item.residence.name} />
+                          </h4>
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <MapPin className="size-3 shrink-0 text-primary" />
+                            <span>
+                              {[
+                                item.residence.house_number ? `#${item.residence.house_number}` : "",
+                                item.residence.street,
+                                item.residence.blk ? `Blk ${item.residence.blk}` : "",
+                                item.residence.lot ? `Lot ${item.residence.lot}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(", ") || "United Homeowners"}
                             </span>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2">
-                          {item.status === "Paid" ? (
-                            <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
-                              <CheckCircle2 className="size-3" />
-                              Paid
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="font-mono text-base font-bold text-foreground">
+                            ₱
+                            {Number(item.amount || 0).toLocaleString("en-PH", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </div>
+                          <div className="mt-1 flex items-center justify-end gap-1.5">
+                            {isPaid ? (
+                              <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
+                                <CheckCircle2 className="size-3" />
+                                Paid
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                              >
+                                <Clock className="size-3" />
+                                Pending
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom Info Bar: OR#, Date, Applicable Period, Prepared By */}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-medium text-foreground bg-muted px-2 py-0.5 rounded">
+                            OR #{item.reference_no}
+                          </span>
+                          {period ? (
+                            <Badge variant="outline" className="text-[10px] font-normal border-border">
+                              Period: {period}
                             </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="gap-1 border-amber-300 bg-amber-50/80 text-[10px] text-amber-800"
-                            >
-                              <Clock className="size-3" />
-                              Pending
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          <DisplayValue value={item.added_by} />
-                        </td>
-                      </tr>
-                    )
-                  })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-border bg-muted/30 font-semibold">
-                  <td colSpan={8} className="px-3 py-2 text-right text-xs">
-                    TOTAL AMOUNT (SHOWN):
-                  </td>
-                  <td className="bg-amber-300/85 px-3 py-2 text-right font-mono text-xs font-bold text-amber-950">
-                    ₱
-                    {(isResidence ? residentPayments : allPayments)
-                      .slice(0, 10)
-                      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-                      .toLocaleString("en-PH", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                  </td>
-                  <td colSpan={3} />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </section>
+                          ) : null}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="size-3" />
+                            {formatRemittanceDateStr(item.paid_at, item.created_at)}
+                          </span>
+                          {item.added_by ? (
+                            <span className="hidden sm:inline-block">
+                              By: <span className="text-foreground">{item.added_by}</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </ScrollArea>
+          )}
+        </section>
+      </div>
     </div>
   )
 }

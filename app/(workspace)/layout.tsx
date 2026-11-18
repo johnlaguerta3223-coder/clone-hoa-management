@@ -25,7 +25,9 @@ export default async function DashboardLayout({
           email={session.email}
           roleLabel={session.roleLabel}
         />
-        {children}
+        <div className="flex w-full items-center justify-center">
+          <div className="max-w-[1200px]">{children}</div>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

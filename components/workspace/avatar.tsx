@@ -23,7 +23,7 @@ export function Avatar({
     <span
       aria-label={label}
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-medium text-primary",
+        "grid size-10 shrink-0 place-items-center rounded-full bg-muted/10 border-2 border-primary text-sm font-medium text-muted-foreground",
         className
       )}
     >

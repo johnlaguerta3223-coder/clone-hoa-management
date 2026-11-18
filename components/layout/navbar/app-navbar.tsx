@@ -39,7 +39,10 @@ export function AppNavbar({
         })
         if (!response.ok) throw new Error("Unable to load server time")
         const data = await response.json()
-        if (typeof data.timestamp !== "number" || !Number.isFinite(data.timestamp)) {
+        if (
+          typeof data.timestamp !== "number" ||
+          !Number.isFinite(data.timestamp)
+        ) {
           throw new Error("Invalid server time")
         }
         if (controller.signal.aborted) return
@@ -68,13 +71,15 @@ export function AppNavbar({
     }
   }, [])
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-4  shadow-sm bg-background px-4 py-3">
+    <header className="gap-23shadow-sm flex shrink-0 flex-wrap items-center bg-background px-4 py-3">
       <SidebarTrigger className="-ml-1" />
-      <span className="mr-auto text-xs">HOA Management System</span>
+      <span className="mr-auto text-xs"></span>
 
-      <AnimatedThemeToggler />
-      <NotificationMenu />
-      <time
+      <div className="mr-6 flex items-center gap-3">
+        <AnimatedThemeToggler />
+        <NotificationMenu />
+      </div>
+      {/* <time
         dateTime={now?.toISOString()}
         className="order-last w-full text-xs text-muted-foreground tabular-nums sm:order-none sm:mr-3 sm:w-auto sm:text-right"
       >
@@ -96,7 +101,7 @@ export function AppNavbar({
         ) : (
           <Skeleton className="inline-block h-7 w-40 align-middle" />
         )}
-      </time>
+      </time> */}
       <ProfileMenu name={name} email={email} roleLabel={roleLabel} />
     </header>
   )

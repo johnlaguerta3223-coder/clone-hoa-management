@@ -1,0 +1,104 @@
+<svg viewBox="0 0 500 300" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+  <defs>
+    <!-- Screen glow -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <linearGradient id="screenGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="leafGrad" x1="0" y1="1" x2="0.8" y2="0">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="tableGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background organic decorative blob behind people -->
+  <path d="M210,60 C260,-20 370,-10 430,40 C490,90 510,180 470,230 C430,280 340,300 270,290 C200,280 160,230 180,160 C200,90 170,120 210,60 Z" fill="#ffffff" fill-opacity="0.12" />
+
+  <!-- Tropical decorative plant leaves on bottom left -->
+  <path d="M120,290 C110,210 140,160 170,140 C165,180 155,240 120,290 Z" fill="url(#leafGrad)" opacity="0.9" />
+  <path d="M100,290 C80,230 100,180 135,160 C125,200 120,250 100,290 Z" fill="#1d4ed8" opacity="0.8" />
+  <path d="M140,290 C145,220 180,180 205,170 C195,210 180,260 140,290 Z" fill="#93c5fd" opacity="0.6" />
+
+  <!-- Office Desk Surface -->
+  <rect x="180" y="200" width="280" height="8" rx="4" fill="url(#tableGrad)" />
+  <!-- Desk Legs (Trestle style) -->
+  <path d="M220,208 L195,290" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M245,208 L265,290" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M410,208 L390,290" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M430,208 L450,290" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+  <line x1="200" y1="260" x2="260" y2="260" stroke="#94a3b8" stroke-width="3"/>
+  <line x1="395" y1="260" x2="445" y2="260" stroke="#94a3b8" stroke-width="3"/>
+
+  <!-- Sitting Developer (Male character) -->
+  <!-- Legs / Trousers (Navy blue) -->
+  <path d="M305,220 L305,260 L285,290 L305,290 L320,265 L330,220 Z" fill="#1e3a8a"/>
+  <path d="M325,220 L335,265 L360,290 L378,290 L350,260 L340,220 Z" fill="#1d4ed8"/>
+  <!-- Office Chair -->
+  <rect x="300" y="210" width="45" height="10" rx="3" fill="#0f172a"/>
+  <path d="M340,165 C345,165 350,175 350,215 L338,215 C338,180 335,165 340,165 Z" fill="#1e293b"/>
+  <path d="M322,220 L322,275 M310,275 L335,275" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+  
+  <!-- Torso / Mustard Yellow Sweater -->
+  <path d="M295,145 C305,135 335,135 345,145 L350,220 C340,225 300,225 295,220 Z" fill="#f59e0b" />
+  <!-- White collar / inner shirt -->
+  <path d="M312,136 L320,148 L328,136 Z" fill="#ffffff"/>
+  <!-- Head & Neck -->
+  <rect x="314" y="125" width="12" height="15" rx="3" fill="#fdba74"/>
+  <ellipse cx="320" cy="110" rx="14" ry="17" fill="#fdba74"/>
+  <!-- Hair (Dark Blue/Black modern cut) -->
+  <path d="M306,110 C306,96 312,92 322,92 C332,92 336,98 336,108 C334,103 328,102 324,105 C318,108 312,106 306,110 Z" fill="#0f172a"/>
+  <!-- Left Arm reaching keyboard -->
+  <path d="M296,150 L270,195 L295,200 L315,165 Z" fill="#d97706"/>
+  <!-- Right Arm -->
+  <path d="M345,150 L340,195 L310,200 L325,185 Z" fill="#b45309"/>
+
+  <!-- Computer Monitor (Blue Apple style display) -->
+  <!-- Stand -->
+  <path d="M255,200 L250,165 L260,165 L263,200 Z" fill="#64748b"/>
+  <ellipse cx="257" cy="200" rx="15" ry="3" fill="#475569"/>
+  <!-- Monitor Body -->
+  <rect x="210" y="115" width="85" height="58" rx="5" fill="url(#screenGrad)" stroke="#ffffff" stroke-width="2" filter="url(#glow)"/>
+  <!-- Apple Logo-like subtle circle -->
+  <circle cx="252" cy="144" r="5" fill="#ffffff" fill-opacity="0.8"/>
+  <!-- Keyboard & Mouse -->
+  <rect x="270" y="198" width="35" height="4" rx="1.5" fill="#e2e8f0"/>
+  <ellipse cx="312" cy="200" rx="4" ry="2.5" fill="#cbd5e1"/>
+
+  <!-- Standing Colleague (Female character on right) -->
+  <!-- Blue Trousers/Skirt -->
+  <path d="M420,185 L415,285 L430,285 L436,200 L442,285 L458,285 L452,185 Z" fill="#1e3a8a"/>
+  <!-- Shoes -->
+  <ellipse cx="422" cy="287" rx="8" ry="3.5" fill="#0f172a"/>
+  <ellipse cx="452" cy="287" rx="8" ry="3.5" fill="#0f172a"/>
+  <!-- Mustard/Yellow Top -->
+  <path d="M410,105 C425,95 448,95 460,105 L456,188 C440,192 420,192 414,188 Z" fill="#f59e0b"/>
+  <!-- White Inner Collar -->
+  <path d="M428,98 L435,110 L442,98 Z" fill="#ffffff"/>
+  <!-- Head & Neck -->
+  <rect x="430" y="86" width="10" height="15" rx="3" fill="#fdba74"/>
+  <ellipse cx="435" cy="74" rx="13" ry="15" fill="#fdba74"/>
+  <!-- Hair (Dark sleek bob / ponytail) -->
+  <path d="M422,76 C420,60 430,55 442,55 C454,55 456,66 454,82 C450,86 448,72 438,72 C430,72 425,82 422,76 Z" fill="#0f172a"/>
+  <path d="M448,68 C456,70 460,78 458,92 C454,92 452,80 448,68 Z" fill="#0f172a"/>
+  
+  <!-- Female Left Arm holding tablet/documents -->
+  <path d="M415,108 L385,145 L405,152 L422,125 Z" fill="#d97706"/>
+  <!-- Holding clipboard / tablet -->
+  <rect x="375" y="135" width="22" height="28" rx="2" transform="rotate(-15 375 135)" fill="#38bdf8" stroke="#ffffff" stroke-width="1.5"/>
+  <line x1="382" y1="145" x2="393" y2="142" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <line x1="384" y1="152" x2="395" y2="149" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <!-- Female Hand -->
+  <circle cx="380" cy="148" r="4.5" fill="#fdba74"/>
+
+  <!-- Male coffee cup on desk -->
+  <rect x="220" y="190" width="8" height="10" rx="1.5" fill="#ffffff"/>
+  <path d="M228,192 C230,192 231,196 228,197" stroke="#ffffff" stroke-width="1.5" fill="none"/>
+</svg>

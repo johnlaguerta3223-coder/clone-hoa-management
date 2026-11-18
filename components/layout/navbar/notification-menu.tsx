@@ -140,6 +140,7 @@ export function NotificationMenu() {
         align="end"
         sideOffset={8}
         className="w-[calc(100vw-2rem)] gap-0 p-0 sm:w-96"
+        onWheel={(event) => event.stopPropagation()}
       >
         <PopoverHeader className="border-b border-border/70 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
@@ -200,7 +201,7 @@ export function NotificationMenu() {
           </div>
         )}
 
-        <ScrollArea className="max-h-96">
+        <ScrollArea className="min-h-0 h-120">
           <div className="p-3">
             {!loaded && !error ? (
               <div

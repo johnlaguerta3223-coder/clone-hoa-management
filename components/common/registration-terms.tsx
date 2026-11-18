@@ -63,7 +63,7 @@ export function RegistrationTerms({
   const isAccepted = Boolean(terms && acceptedVersion === terms.version)
 
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
+    <div className="space-y-3 rounded-lg border bg-accent p-3.5">
       <div className="flex items-start gap-2.5">
         <Checkbox
           id="accept-terms"
@@ -94,17 +94,17 @@ export function RegistrationTerms({
               <DialogContent className="flex h-[80svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
                 <DialogHeader className="shrink-0 border-b p-5 pr-12">
                   <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-                    <Handshake className="size-5 text-primary" />
+                    <Handshake className="size-5" />
                     {terms.title}
                   </DialogTitle>
-                  <DialogDescription className="text-xs">
+                  <DialogDescription>
                     Please read these terms and conditions before registering
                     your residence account.
                   </DialogDescription>
                 </DialogHeader>
 
                 <ScrollArea className="min-h-0 flex-1 px-5 py-4">
-                  <div className="pr-4 text-sm leading-6 break-words whitespace-pre-wrap">
+                  <div className="pr-4 text-xs leading-7 break-words whitespace-pre-wrap">
                     {terms.content}
                   </div>
                 </ScrollArea>
@@ -112,6 +112,7 @@ export function RegistrationTerms({
                 <DialogFooter className="shrink-0 border-t p-4 sm:justify-between">
                   <Button
                     type="button"
+                    size="lg"
                     variant="outline"
                     onClick={() => setOpen(false)}
                   >
@@ -119,12 +120,13 @@ export function RegistrationTerms({
                   </Button>
                   <Button
                     type="button"
+                    size="lg"
                     onClick={() => {
                       onAccept(terms.version)
                       setOpen(false)
                     }}
                   >
-                    I Agree
+                    I Agree <Handshake className="size-4" />
                   </Button>
                 </DialogFooter>
               </DialogContent>

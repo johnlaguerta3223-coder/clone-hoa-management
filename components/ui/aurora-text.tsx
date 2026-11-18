@@ -13,7 +13,7 @@ export const AuroraText = memo(
   ({
     children,
     className = "",
-    colors = ["#FF0080", "#7928CA", "#0070F3", "#38bdf8"],
+    colors = ["#2200ff", "#28ca94", "#0070F3", "#38f87b"],
     speed = 1,
   }: AuroraTextProps) => {
     const gradientStyle = {

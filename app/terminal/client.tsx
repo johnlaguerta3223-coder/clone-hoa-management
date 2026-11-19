@@ -59,6 +59,7 @@ import {
   sortMonths,
 } from "@/lib/payment-months"
 import type { SystemSettings } from "@/lib/system-settings"
+import { directPrintTerminal } from "@/lib/thermal-direct-print"
 import { requestJson } from "@/services/api-client"
 import { signOutStudent } from "@/services/auth-service"
 
@@ -206,10 +207,10 @@ export function TerminalClient({
   useEffect(() => {
     if (!receipt || !systemSettings?.auto_direct_print) return
     const timer = setTimeout(() => {
-      handleBrowserPrint()
+      directPrintTerminal(receipt, systemSettings)
     }, 1200)
     return () => clearTimeout(timer)
-  }, [receipt, systemSettings?.auto_direct_print])
+  }, [receipt, systemSettings])
 
   function resetForm() {
     setResidenceId("")
@@ -286,14 +287,9 @@ export function TerminalClient({
     router.refresh()
   }
 
-  function handleBrowserPrint() {
-    document.body.classList.add("print-receipt")
-    const cleanup = () => {
-      document.body.classList.remove("print-receipt")
-      window.removeEventListener("afterprint", cleanup)
-    }
-    window.addEventListener("afterprint", cleanup)
-    window.print()
+  function handleDirectPrint() {
+    if (!receipt) return
+    directPrintTerminal(receipt, systemSettings)
   }
 
   async function handleSignOut() {
@@ -392,10 +388,10 @@ export function TerminalClient({
                   variant="outline"
                   size="lg"
                   className="h-12 flex-1 rounded-xl gap-2 font-semibold"
-                  onClick={handleBrowserPrint}
+                  onClick={handleDirectPrint}
                 >
                   <Printer className="size-4" />
-                  Direct Print (Dialog)
+                  Direct Print
                 </Button>
                 <Button
                   type="button"

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import {
+  Bluetooth,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -21,6 +22,7 @@ import {
   Smartphone,
   UserRound,
   Wallet,
+  Zap,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -59,7 +61,15 @@ import {
   sortMonths,
 } from "@/lib/payment-months"
 import type { SystemSettings } from "@/lib/system-settings"
-import { directPrintTerminal } from "@/lib/thermal-direct-print"
+import {
+  connectWebBluetoothPrinter,
+  directPrintTerminal,
+  disconnectWebBluetoothPrinter,
+  getConnectedBluetoothPrinterName,
+  isWebBluetoothSupported,
+  printViaWebBluetooth,
+  triggerBrowserPrint,
+} from "@/lib/thermal-direct-print"
 import { requestJson } from "@/services/api-client"
 import { signOutStudent } from "@/services/auth-service"
 
@@ -133,6 +143,62 @@ export function TerminalClient({
   const [printed, setPrinted] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [printMethodUsed, setPrintMethodUsed] = useState<string>("")
+
+  // Web Bluetooth state for Q5PRO / POS Steward direct ESC/POS printing
+  const [bluetoothPrinterName, setBluetoothPrinterName] = useState<string | null>(() => getConnectedBluetoothPrinterName())
+  const [bluetoothModalOpen, setBluetoothModalOpen] = useState(false)
+  const [pairingBluetooth, setPairingBluetooth] = useState(false)
+  const [bluetoothError, setBluetoothError] = useState<string | null>(null)
+
+  async function handleConnectBluetooth() {
+    setPairingBluetooth(true)
+    setBluetoothError(null)
+    try {
+      const res = await connectWebBluetoothPrinter()
+      if (res.success && res.deviceName) {
+        setBluetoothPrinterName(res.deviceName)
+        setPrintMethodUsed(`Bluetooth: ${res.deviceName}`)
+      } else if (res.error) {
+        setBluetoothError(res.error)
+      }
+    } catch (e: any) {
+      setBluetoothError(e?.message || "Bluetooth connection failed")
+    } finally {
+      setPairingBluetooth(false)
+    }
+  }
+
+  function handleDisconnectBluetooth() {
+    disconnectWebBluetoothPrinter()
+    setBluetoothPrinterName(null)
+    setPrintMethodUsed("")
+  }
+
+  async function handleTestPrintBluetooth() {
+    const testData: TerminalReceiptData = receipt || {
+      reference_no: "TEST-" + Math.floor(1000 + Math.random() * 9000),
+      residence: {
+        name: "Q5PRO Test Print",
+        registration_no: "POS-STEWARD-01",
+        address: "Internal 58mm Thermal Head",
+      },
+      months: ["Jan 2026"],
+      applicable_period: "January 2026",
+      amount: 100,
+      paid_at: new Date().toISOString(),
+      created_at: Date.now(),
+      status: "Paid",
+      collector_name: collectorName,
+      notes: "Direct ESC/POS Test via Bluetooth",
+    }
+    const res = await printViaWebBluetooth(testData, systemSettings)
+    if (!res.success && res.error) {
+      setBluetoothError(res.error)
+    } else {
+      setPrintMethodUsed(`Bluetooth Test OK (${bluetoothPrinterName || "Printer"})`)
+    }
+  }
 
   function toggleFullscreen() {
     if (typeof document === "undefined") return
@@ -206,10 +272,23 @@ export function TerminalClient({
   // Direct Auto-Print Trigger when Receipt is ready & auto_direct_print is true
   useEffect(() => {
     if (!receipt || !systemSettings?.auto_direct_print) return
-    const timer = setTimeout(() => {
-      directPrintTerminal(receipt, systemSettings)
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      if (cancelled) return
+      const res = await directPrintTerminal(receipt, systemSettings)
+      if (cancelled) return
+      if (res.bridgeName) {
+        setPrintMethodUsed(`Hardware bridge: ${res.bridgeName}`)
+      } else if (res.printerName) {
+        setPrintMethodUsed(`Bluetooth: ${res.printerName}`)
+      } else if (!res.requiresPairing) {
+        setPrintMethodUsed(res.method)
+      }
     }, 1200)
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [receipt, systemSettings])
 
   function resetForm() {
@@ -287,9 +366,27 @@ export function TerminalClient({
     router.refresh()
   }
 
-  function handleDirectPrint() {
+  async function handleDirectPrint() {
     if (!receipt) return
-    directPrintTerminal(receipt, systemSettings)
+    const res = await directPrintTerminal(receipt, systemSettings)
+    if (res.bridgeName) {
+      setPrintMethodUsed(`Hardware bridge: ${res.bridgeName}`)
+    } else if (res.printerName) {
+      setPrintMethodUsed(`Bluetooth: ${res.printerName}`)
+    } else if (res.requiresPairing) {
+      setBluetoothModalOpen(true)
+      setBluetoothError(
+        "Direct thermal printing on Q5PRO requires connecting to the built-in Bluetooth printer. Tap 'Pair Q5PRO Bluetooth Printer' below, or use the Print Dialog button (which is already working)."
+      )
+    } else {
+      setPrintMethodUsed(res.method)
+    }
+  }
+
+  function handleSystemPrintDialog() {
+    if (!receipt) return
+    triggerBrowserPrint()
+    setPrintMethodUsed("browser_print")
   }
 
   async function handleSignOut() {
@@ -381,26 +478,61 @@ export function TerminalClient({
             </div>
 
             {/* Sticky bottom buttons for reprint or new transaction */}
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-3 backdrop-blur" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}>
+            <div
+              className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-3 backdrop-blur"
+              style={{
+                paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))",
+              }}
+            >
+              <div className="mb-2 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+                <span className="truncate pr-2">
+                  Channel:{" "}
+                  <strong className="font-mono text-foreground">
+                    {printMethodUsed || "Ready"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  className="flex shrink-0 items-center gap-1 font-semibold text-primary underline underline-offset-2"
+                  onClick={() => {
+                    setBluetoothError(null)
+                    setBluetoothModalOpen(true)
+                  }}
+                >
+                  <Bluetooth className="size-3" />
+                  {bluetoothPrinterName ? "BT: Connected" : "Pair Q5PRO BT"}
+                </button>
+              </div>
               <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="lg"
+                  className="h-12 flex-1 rounded-xl gap-1.5 font-bold text-xs shadow-md"
+                  onClick={handleSystemPrintDialog}
+                >
+                  <Printer className="size-4" />
+                  Print Dialog
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="lg"
-                  className="h-12 flex-1 rounded-xl gap-2 font-semibold"
+                  className="h-12 flex-1 rounded-xl gap-1.5 font-semibold text-xs border-primary/30 text-primary hover:bg-primary/5"
                   onClick={handleDirectPrint}
                 >
-                  <Printer className="size-4" />
-                  Direct Print
+                  <Zap className="size-4 text-amber-500 fill-amber-500" />
+                  Direct Thermal
                 </Button>
                 <Button
                   type="button"
+                  variant="secondary"
                   size="lg"
-                  className="h-12 flex-1 rounded-xl gap-2 font-semibold"
+                  className="h-12 flex-1 rounded-xl gap-1.5 font-semibold text-xs"
                   onClick={handleNewTransaction}
                 >
                   <CreditCard className="size-4" />
-                  New Transaction
+                  New Done
                 </Button>
               </div>
             </div>
@@ -429,6 +561,23 @@ export function TerminalClient({
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    type="button"
+                    className="relative text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+                    aria-label="Printer Setup"
+                    title="Thermal Printer Setup"
+                    onClick={() => {
+                      setBluetoothError(null)
+                      setBluetoothModalOpen(true)
+                    }}
+                  >
+                    <Bluetooth className="size-4" />
+                    {bluetoothPrinterName && (
+                      <span className="absolute top-1 right-1 size-2 rounded-full bg-emerald-400 ring-2 ring-primary" />
+                    )}
+                  </Button>
                   <Button
                     size="icon-sm"
                     variant="ghost"
@@ -800,6 +949,121 @@ export function TerminalClient({
                 <Printer />
               )}
               {submitting ? "Processing…" : "Confirm & Print"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bluetooth Thermal Printer Setup Modal for Q5PRO / POS Steward */}
+      <Dialog open={bluetoothModalOpen} onOpenChange={setBluetoothModalOpen}>
+        <DialogContent className="max-w-md rounded-2xl p-5">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Bluetooth className="size-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold">
+                  Q5PRO Thermal Printer Setup
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Direct ESC/POS hardware printing (POS Steward / Android 6.0)
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs">
+            <div className="flex items-center justify-between rounded-xl border bg-muted/40 p-3">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">Bluetooth Status</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {bluetoothPrinterName
+                    ? `Connected to: ${bluetoothPrinterName}`
+                    : "Not paired yet"}
+                </p>
+              </div>
+              <Badge
+                variant={bluetoothPrinterName ? "default" : "outline"}
+                className="gap-1 font-semibold"
+              >
+                {bluetoothPrinterName ? (
+                  <>
+                    <CheckCircle2 className="size-3 text-emerald-400" />
+                    Connected
+                  </>
+                ) : (
+                  "Disconnected"
+                )}
+              </Badge>
+            </div>
+
+            {bluetoothError && (
+              <div className="rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-destructive text-xs">
+                <p className="font-semibold">Notice</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed">
+                  {bluetoothError}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] text-amber-950 dark:text-amber-200">
+              <p className="font-bold">Q5PRO Device Instructions:</p>
+              <p>
+                1. Ensure <strong>Bluetooth</strong> is turned <strong>ON</strong> in your Q5PRO Android Settings.
+              </p>
+              <p>
+                2. Tap <strong>Pair Q5PRO Bluetooth Printer</strong> below and choose your built-in printer (usually named <strong>InnerPrinter</strong>, <strong>Q5_Printer</strong>, or <strong>POS-58</strong>).
+              </p>
+              <p>
+                3. Once paired, <strong>Direct Thermal</strong> will instantly print to the 58mm thermal head with zero dialogs!
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="flex-col gap-2 sm:flex-col">
+            {!bluetoothPrinterName ? (
+              <Button
+                type="button"
+                className="h-11 w-full gap-2 rounded-xl font-bold"
+                disabled={pairingBluetooth}
+                onClick={handleConnectBluetooth}
+              >
+                {pairingBluetooth ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <Bluetooth className="size-4" />
+                )}
+                Pair Q5PRO Bluetooth Printer
+              </Button>
+            ) : (
+              <div className="flex w-full gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 gap-1.5 rounded-xl font-semibold"
+                  onClick={handleTestPrintBluetooth}
+                >
+                  <Printer className="size-4" />
+                  Test Print
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="h-11 rounded-xl font-semibold"
+                  onClick={handleDisconnectBluetooth}
+                >
+                  Disconnect
+                </Button>
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 w-full rounded-xl font-semibold"
+              onClick={() => setBluetoothModalOpen(false)}
+            >
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

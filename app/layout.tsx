@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google"
 
+import "@/lib/legacy-polyfills"
 import "./globals.css"
 import { ThemeProvider } from "@/components/layout/theme-provider"
 import { cn } from "@/lib/utils";

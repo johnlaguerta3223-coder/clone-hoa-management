@@ -355,7 +355,8 @@ export default async function DashboardPage() {
                   .join(", ")}
               </p>
             </div>
-            <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-col items-end0
+             gap-2">
               <Badge variant={myResidence.active ? "default" : "outline"}>
                 {myResidence.active ? "Active Member" : "Inactive"}
               </Badge>

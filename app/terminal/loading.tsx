@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 export default function TerminalLoading() {
   return (
     <main
-      className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-4 bg-muted/30 p-4"
+      className="mx-auto flex min-h-screen min-h-svh w-full max-w-md flex-col gap-4 bg-muted/30 p-4"
       role="status"
       aria-label="Loading terminal"
     >

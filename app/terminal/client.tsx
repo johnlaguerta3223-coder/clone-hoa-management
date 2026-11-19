@@ -87,14 +87,18 @@ function residenceAddress(res: TerminalResidence) {
     .join(", ")
 }
 
-function currentBillingYear() {
-  const year = new Date().toLocaleDateString("en-US", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-  })
-  return BILLING_YEARS.includes(year)
-    ? year
-    : BILLING_YEARS[BILLING_YEARS.length - 1]
+const currentBillingYear = () => {
+  try {
+    const year = new Date().toLocaleDateString("en-US", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+    })
+    return BILLING_YEARS.includes(year)
+      ? year
+      : BILLING_YEARS[BILLING_YEARS.length - 1]
+  } catch {
+    return String(new Date().getFullYear())
+  }
 }
 
 export function TerminalClient({
@@ -313,10 +317,10 @@ export function TerminalClient({
       </main>
 
       {/* Mobile view */}
-      <div className="flex min-h-svh flex-col bg-muted/30 sm:hidden">
+      <div className="flex min-h-screen min-h-svh flex-col bg-muted/30 sm:hidden">
         {/* FULL PAGE PRINTING & RECEIPT SCREEN */}
         {receipt ? (
-          <main className="flex min-h-svh flex-col bg-background p-4 pb-24">
+          <main className="flex min-h-screen min-h-svh flex-col bg-background p-4 pb-24">
             <header className="mb-4 flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
@@ -351,7 +355,7 @@ export function TerminalClient({
             </div>
 
             {/* Sticky bottom buttons for reprint or new transaction */}
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-3 backdrop-blur" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}>
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -377,7 +381,7 @@ export function TerminalClient({
           </main>
         ) : (
           /* TRANSACTION ENTRY SCREEN */
-          <main className="flex min-h-svh flex-col">
+          <main className="flex min-h-screen min-h-svh flex-col">
             {/* Terminal header with Dynamic System Name & Date/Time */}
             <header className="sticky top-0 z-20 bg-primary px-4 pt-4 pb-5 text-primary-foreground shadow-md">
               <div className="flex items-center justify-between gap-3">
@@ -610,7 +614,7 @@ export function TerminalClient({
               ) : null}
 
               {/* Sticky action bar */}
-              <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+              <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-3 backdrop-blur" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}>
                 <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>
                     {sortedMonths.length} month

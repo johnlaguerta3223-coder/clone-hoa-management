@@ -2,6 +2,32 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Fallback colors for older mobile browsers (Android 6 WebView / Chrome <= 55) that do not support OKLCH */
+:root {
+  --fallback-bg: #fdfdfd;
+  --fallback-fg: #1f2937;
+  --fallback-card: #ffffff;
+  --fallback-primary: #059669;
+  --fallback-primary-fg: #ffffff;
+  --fallback-border: #e5e7eb;
+}
+
+@supports not (color: oklch(0 0 0)) {
+  :root {
+    --background: var(--fallback-bg) !important;
+    --foreground: var(--fallback-fg) !important;
+    --card: var(--fallback-card) !important;
+    --card-foreground: var(--fallback-fg) !important;
+    --primary: var(--fallback-primary) !important;
+    --primary-foreground: var(--fallback-primary-fg) !important;
+    --border: var(--fallback-border) !important;
+    --input: #f3f4f6 !important;
+    --muted: #f3f4f6 !important;
+    --muted-foreground: #6b7280 !important;
+    --accent: #f3f4f6 !important;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 :root {

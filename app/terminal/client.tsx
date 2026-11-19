@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Fullscreen,
   Home,
   IdCard,
   LoaderCircle,
@@ -130,6 +131,35 @@ export function TerminalClient({
   const [receipt, setReceipt] = useState<TerminalReceiptData | null>(null)
   const [printed, setPrinted] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  function toggleFullscreen() {
+    if (typeof document === "undefined") return
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => {
+        setIsFullscreen(true)
+      }).catch(() => {
+        // Fallback for older webkit
+        const el = document.documentElement as any
+        if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen()
+          setIsFullscreen(true)
+        }
+      })
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().then(() => {
+          setIsFullscreen(false)
+        }).catch(() => {})
+      } else {
+        const doc = document as any
+        if (doc.webkitExitFullscreen) {
+          doc.webkitExitFullscreen()
+          setIsFullscreen(false)
+        }
+      }
+    }
+  }
 
   const currencySymbol = systemSettings?.currency_symbol || "₱"
   const systemName = systemSettings?.system_name || "UHVHAI"
@@ -403,6 +433,17 @@ export function TerminalClient({
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    type="button"
+                    className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+                    aria-label="Toggle Fullscreen"
+                    title="Toggle Fullscreen"
+                    onClick={toggleFullscreen}
+                  >
+                    <Fullscreen className="size-4" />
+                  </Button>
                   <AnimatedThemeToggler />
                   <Button
                     size="icon-sm"
@@ -657,8 +698,8 @@ export function TerminalClient({
           if (!submitting) setConfirmOpen(open)
         }}
       >
-        <DialogContent className="max-h-[90svh] gap-0 p-0 sm:max-w-md">
-          <DialogHeader className="border-b p-4">
+        <DialogContent className="fixed inset-0 z-50 flex h-full w-full max-w-none flex-col gap-0 rounded-none border-none p-0 sm:inset-auto sm:h-auto sm:max-h-[90svh] sm:max-w-md sm:rounded-2xl sm:border">
+          <DialogHeader className="shrink-0 border-b p-4">
             <DialogTitle className="flex items-center gap-2">
               <ReceiptText className="size-4 text-primary" />
               Confirm Payment
@@ -671,8 +712,8 @@ export function TerminalClient({
           </DialogHeader>
 
           {selectedResidence ? (
-            <ScrollArea className="max-h-[55svh]">
-              <div className="space-y-3 p-4 text-sm">
+            <ScrollArea className="flex-1">
+              <div className="space-y-3 p-4 text-sm pb-6">
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground">Resident</p>
                   <p className="font-semibold">{selectedResidence.name}</p>
@@ -741,7 +782,7 @@ export function TerminalClient({
             </ScrollArea>
           ) : null}
 
-          <DialogFooter className="flex-row gap-2 border-t p-4">
+          <DialogFooter className="shrink-0 flex-row gap-2 border-t p-4 bg-background">
             <Button
               type="button"
               variant="outline"

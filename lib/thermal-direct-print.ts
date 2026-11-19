@@ -2,173 +2,24 @@ import type { SystemSettings } from "@/lib/system-settings"
 import type { TerminalReceiptData } from "@/components/terminal/terminal-receipt"
 
 /**
- * Standard thermal printer BLE GATT service UUIDs.
- * Used on Android POS handhelds (Q5, Q5PRO, Sunmi, ZKC, Senor, POS-58, etc.)
+ * Standard thermal printer BLE GATT service UUIDs (for silent auto-reconnect to paired IposPrinter).
  */
-export const CANDIDATE_PRINTER_SERVICES = [
-  "000018f0-0000-1000-8000-00805f9b34fb", // Standard Printer Service
-  "0000ffe0-0000-1000-8000-00805f9b34fb", // Common Serial / Printer Service (HM-10 / CC2540)
-  "e7810a71-73ae-499d-8c15-faa9aef0c3f2", // Common Chinese POS-58 BLE Service
-  "49535343-fe7d-4ae5-8fa9-9fafd205e455", // ISSC Transparent UART
-  "6e400001-b5a3-f393-e0a9-e50e24dcca9e", // Nordic UART Service (NUS)
-  "0000ff00-0000-1000-8000-00805f9b34fb", // Generic POS Service
-  "0000fee7-0000-1000-8000-00805f9b34fb", // Chinese BLE Peripherals
+const IPOS_PRINTER_SERVICES = [
+  "000018f0-0000-1000-8000-00805f9b34fb",
+  "0000ffe0-0000-1000-8000-00805f9b34fb",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+  "0000ff00-0000-1000-8000-00805f9b34fb",
 ]
 
-// In-memory cached Bluetooth device & characteristic for direct printing
-let cachedBluetoothDevice: any = null
-let cachedBluetoothCharacteristic: any = null
+const IPOS_NAME_REGEX = /iposprinter|innerprinter|q5[\s_-]?printer|pos[\s_-]?58/i
+
+let cachedIposCharacteristic: any = null
+let cachedIposDeviceName: string | null = null
 
 /**
- * Checks if the Web Bluetooth API is supported in the current browser & security context.
- * Note: Web Bluetooth requires HTTPS or localhost in modern browsers.
- */
-export function isWebBluetoothSupported(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof navigator !== "undefined" &&
-    "bluetooth" in navigator &&
-    typeof (navigator as any).bluetooth?.requestDevice === "function"
-  )
-}
-
-/**
- * Returns the name of the currently connected Bluetooth printer, if any.
- */
-export function getConnectedBluetoothPrinterName(): string | null {
-  if (
-    cachedBluetoothDevice &&
-    cachedBluetoothDevice.gatt?.connected &&
-    cachedBluetoothCharacteristic
-  ) {
-    return cachedBluetoothDevice.name || "Bluetooth Thermal Printer"
-  }
-  return null
-}
-
-/**
- * Connects to a nearby or built-in Bluetooth thermal printer using Web Bluetooth.
- * On Q5PRO / POS Steward, the internal printer is often named "InnerPrinter", "Q5_Printer", "POS-58", or "MTP-II".
- */
-export async function connectWebBluetoothPrinter(): Promise<{
-  success: boolean
-  deviceName?: string
-  error?: string
-}> {
-  if (!isWebBluetoothSupported()) {
-    return {
-      success: false,
-      error:
-        "Web Bluetooth is not available in this browser. Please ensure you are using Google Chrome and accessing via HTTPS or localhost.",
-    }
-  }
-
-  try {
-    const navBt = (navigator as any).bluetooth
-
-    // Request device with optional candidate printer services
-    const device = await navBt.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: CANDIDATE_PRINTER_SERVICES,
-    })
-
-    if (!device) {
-      return { success: false, error: "No device selected." }
-    }
-
-    const server = await device.gatt.connect()
-
-    // Search for a supported printer service
-    let selectedService: any = null
-    for (const uuid of CANDIDATE_PRINTER_SERVICES) {
-      try {
-        selectedService = await server.getPrimaryService(uuid)
-        if (selectedService) break
-      } catch {
-        // Continue trying other candidate services
-      }
-    }
-
-    if (!selectedService) {
-      // Try to discover all primary services
-      try {
-        const services = await server.getPrimaryServices()
-        if (services && services.length > 0) {
-          selectedService = services[0]
-        }
-      } catch {
-        // Fallback failed
-      }
-    }
-
-    if (!selectedService) {
-      return {
-        success: false,
-        error: `Connected to ${device.name || "device"}, but no compatible printer service was discovered.`,
-      }
-    }
-
-    // Search for writable characteristic
-    let writeChar: any = null
-    const characteristics = await selectedService.getCharacteristics()
-    for (const c of characteristics) {
-      if (
-        c.properties?.write ||
-        c.properties?.writeWithoutResponse ||
-        c.properties?.writeWithResponse
-      ) {
-        writeChar = c
-        break
-      }
-    }
-
-    if (!writeChar) {
-      return {
-        success: false,
-        error: `Connected to ${device.name || "device"}, but no writable printer characteristic was found.`,
-      }
-    }
-
-    // Cache the device and characteristic
-    cachedBluetoothDevice = device
-    cachedBluetoothCharacteristic = writeChar
-
-    // Listen for disconnection
-    device.addEventListener("gattserverdisconnected", () => {
-      cachedBluetoothCharacteristic = null
-    })
-
-    return {
-      success: true,
-      deviceName: device.name || "Bluetooth Thermal Printer",
-    }
-  } catch (err: any) {
-    console.error("Bluetooth connection error:", err)
-    return {
-      success: false,
-      error: err?.message || "Failed to pair with Bluetooth printer.",
-    }
-  }
-}
-
-/**
- * Disconnects the cached Bluetooth thermal printer.
- */
-export function disconnectWebBluetoothPrinter(): void {
-  try {
-    if (cachedBluetoothDevice?.gatt?.connected) {
-      cachedBluetoothDevice.gatt.disconnect()
-    }
-  } catch (e) {
-    console.warn("Disconnect error:", e)
-  } finally {
-    cachedBluetoothDevice = null
-    cachedBluetoothCharacteristic = null
-  }
-}
-
-/**
- * Builds formatted text representation of receipt for 58mm (32 chars) or 80mm (42 chars) thermal paper.
+ * Builds formatted plain-text receipt for 58mm (32 chars) or 80mm (42 chars) thermal paper.
  */
 export function buildReceiptText(
   data: TerminalReceiptData,
@@ -273,13 +124,13 @@ export function buildReceiptText(
 
   lines.push(padBoth("Thank you for your payment!"))
   lines.push(padBoth("Please keep this receipt."))
-  lines.push("\n\n\n\n") // Feed lines for tear-off
+  lines.push("\n\n\n\n")
 
   return lines.join("\n")
 }
 
 /**
- * Builds binary ESC/POS byte sequence for 58mm / 80mm thermal receipt printers.
+ * Builds binary ESC/POS byte sequence for IposPrinter 58mm / 80mm thermal paper.
  */
 export function buildEscPosBytes(
   data: TerminalReceiptData,
@@ -287,7 +138,10 @@ export function buildEscPosBytes(
 ): Uint8Array {
   const width = settings?.printer_paper_width === "80mm" ? 42 : 32
   const div = "-".repeat(width)
-  const symbol = settings?.currency_symbol || "PHP "
+  const symbol =
+    settings?.currency_symbol === "₱"
+      ? "PHP "
+      : settings?.currency_symbol || "PHP "
 
   const bytes: number[] = []
   const textEncoder = new TextEncoder()
@@ -305,20 +159,17 @@ export function buildEscPosBytes(
     return `${label}${" ".repeat(space)}${value}\n`
   }
 
-  // 1. ESC @: Initialize printer
+  // ESC @: Initialize printer
   bytes.push(0x1b, 0x40)
-
-  // 2. ESC t 0: Character code table PC437
+  // ESC t 0: Code table PC437
   bytes.push(0x1b, 0x74, 0x00)
 
-  // 3. Header: Center Align (ESC a 1), Bold (ESC E 1)
+  // Header: Center, Bold, Double Size
   bytes.push(0x1b, 0x61, 0x01)
   bytes.push(0x1b, 0x45, 0x01)
-  // Double height & width (GS ! 0x11)
   bytes.push(0x1d, 0x21, 0x11)
   writeText((settings?.system_name || "UHVHAI") + "\n")
 
-  // Reset font size (GS ! 0x00)
   bytes.push(0x1d, 0x21, 0x00)
   bytes.push(0x1b, 0x45, 0x00)
 
@@ -327,14 +178,13 @@ export function buildEscPosBytes(
   if (settings?.address) writeText(settings.address + "\n")
   writeText(div + "\n")
 
-  // Subheader: Bold
   bytes.push(0x1b, 0x45, 0x01)
   writeText("*** OFFICIAL RECEIPT ***\n")
   writeText("Monthly HOA Dues\n")
   bytes.push(0x1b, 0x45, 0x00)
   writeText(div + "\n")
 
-  // 4. Details: Left Align (ESC a 0)
+  // Details: Left Align
   bytes.push(0x1b, 0x61, 0x00)
 
   const issued = new Date(data.created_at)
@@ -387,7 +237,7 @@ export function buildEscPosBytes(
   writeText(row("Period:", data.applicable_period))
   writeText(div + "\n")
 
-  // TOTAL PAID: Bold + Double Height (GS ! 0x01)
+  // TOTAL PAID: Bold + Double Height
   bytes.push(0x1b, 0x45, 0x01)
   bytes.push(0x1d, 0x21, 0x01)
   writeText(
@@ -414,59 +264,17 @@ export function buildEscPosBytes(
   writeText("Thank you for your payment!\n")
   writeText("Please keep this receipt.\n")
 
-  // Feed 4 lines (ESC d 4)
+  // Feed 4 lines + Cut
   bytes.push(0x1b, 0x64, 0x04)
-
-  // Paper cut command (GS V 66 0)
   bytes.push(0x1d, 0x56, 0x42, 0x00)
 
   return new Uint8Array(bytes)
 }
 
 /**
- * Streams ESC/POS bytes directly over an active Web Bluetooth GATT connection.
+ * 1. Native Android IposPrinter / POS Steward / Sunmi JS Bridge check.
  */
-export async function printViaWebBluetooth(
-  data: TerminalReceiptData,
-  settings?: SystemSettings
-): Promise<{ success: boolean; error?: string }> {
-  if (!cachedBluetoothCharacteristic) {
-    return {
-      success: false,
-      error: "No Bluetooth thermal printer is currently connected.",
-    }
-  }
-
-  try {
-    const bytes = buildEscPosBytes(data, settings)
-    const CHUNK_SIZE = 50 // Safe MTU size for 58mm BLE thermal printers
-
-    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-      const chunk = bytes.slice(i, i + CHUNK_SIZE)
-      if (cachedBluetoothCharacteristic.writeValueWithoutResponse) {
-        await cachedBluetoothCharacteristic.writeValueWithoutResponse(chunk)
-      } else {
-        await cachedBluetoothCharacteristic.writeValue(chunk)
-      }
-      // Small pause to prevent buffer overrun on older Android 6 Bluetooth controllers
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-
-    return { success: true }
-  } catch (err: any) {
-    console.error("Web Bluetooth write error:", err)
-    return {
-      success: false,
-      error: err?.message || "Bluetooth transmission failed.",
-    }
-  }
-}
-
-/**
- * Checks for injected Android Hardware WebView Interfaces.
- * Covers Q5PRO, POS Steward, Sunmi, Intelligence POS, iMin, Telpo, iPOS, and ZKC.
- */
-function checkHardwareBridges(
+function tryIposNativeBridge(
   text: string,
   rawBytes: Uint8Array
 ): { success: boolean; method: string; bridgeName?: string } | null {
@@ -474,7 +282,14 @@ function checkHardwareBridges(
   const win = window as any
 
   const candidateNames = [
-    // Sunmi / POS Steward / Intelligence POS
+    // IposPrinter specific bridges first
+    "IposPrinter",
+    "IPosPrinter",
+    "iposPrinter",
+    "iposprinter",
+    "IPOSPrinter",
+    "ipos",
+    // POS Steward / Sunmi / Android POS bridges
     "POSSteward",
     "posSteward",
     "POS_Steward",
@@ -483,11 +298,6 @@ function checkHardwareBridges(
     "sunmiBridge",
     "SunmiPrinter",
     "sunmiPrinter",
-    "sunmi",
-    "Sunmi",
-    "woyou",
-    "Woyou",
-    // Generic Android POS bridges
     "AndroidPOS",
     "androidPOS",
     "AndroidPrintBridge",
@@ -497,40 +307,52 @@ function checkHardwareBridges(
     "printer",
     "POS",
     "pos",
-    "IPosPrinter",
-    "iposPrinter",
-    "RawBT",
-    "rawbt",
+    "woyou",
+    "Woyou",
   ]
 
   for (const name of candidateNames) {
     const bridge = win[name]
     if (bridge && typeof bridge === "object") {
       try {
+        if (typeof bridge.printerInit === "function") {
+          bridge.printerInit()
+        }
         if (typeof bridge.printText === "function") {
           bridge.printText(text)
-          if (typeof bridge.lineWrap === "function") bridge.lineWrap(3)
+          if (typeof bridge.printerPerformPrint === "function") {
+            bridge.printerPerformPrint(100)
+          } else if (typeof bridge.lineWrap === "function") {
+            bridge.lineWrap(3)
+          }
           if (typeof bridge.cutPaper === "function") bridge.cutPaper()
-          return { success: true, method: "hardware_bridge", bridgeName: name }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
+        }
+        if (typeof bridge.printSpecifiedTypeText === "function") {
+          bridge.printSpecifiedTypeText(text, "ST", 24)
+          if (typeof bridge.printerPerformPrint === "function") {
+            bridge.printerPerformPrint(100)
+          }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
         }
         if (typeof bridge.printOriginalText === "function") {
           bridge.printOriginalText(text)
-          return { success: true, method: "hardware_bridge", bridgeName: name }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
         }
         if (typeof bridge.sendRawData === "function") {
           bridge.sendRawData(rawBytes)
-          return { success: true, method: "hardware_bridge", bridgeName: name }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
         }
         if (typeof bridge.printReceipt === "function") {
           bridge.printReceipt(text)
-          return { success: true, method: "hardware_bridge", bridgeName: name }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
         }
         if (typeof bridge.print === "function") {
           bridge.print(text)
-          return { success: true, method: "hardware_bridge", bridgeName: name }
+          return { success: true, method: "IposPrinter Bridge", bridgeName: name }
         }
       } catch (err) {
-        console.warn(`Bridge ${name} invocation error:`, err)
+        console.warn(`IposPrinter bridge ${name} failed:`, err)
       }
     }
   }
@@ -539,11 +361,130 @@ function checkHardwareBridges(
 }
 
 /**
- * Executes direct thermal printing on POS Steward / Q5PRO Handheld Android Terminals:
- * 1. Checks if a Web Bluetooth thermal printer is actively connected -> streams ESC/POS bytes.
- * 2. Checks for injected Android WebView Hardware Bridges -> calls native print API.
- * 3. Checks if Web Bluetooth is available but not yet paired -> returns request to pair.
- * 4. Falls back to triggerBrowserPrint() so printing never fails.
+ * 2. Silent auto-connect to an already paired/authorized IposPrinter without any Bluetooth UI.
+ */
+async function tryAutoConnectIposPrinter(
+  bytes: Uint8Array
+): Promise<{ success: boolean; printerName?: string }> {
+  try {
+    if (!cachedIposCharacteristic) {
+      const navBt = (navigator as any)?.bluetooth
+      if (!navBt || typeof navBt.getDevices !== "function") {
+        return { success: false }
+      }
+      const devices: any[] = await navBt.getDevices()
+      const iposDevice = devices.find(
+        (d) => typeof d?.name === "string" && IPOS_NAME_REGEX.test(d.name)
+      )
+      if (!iposDevice || !iposDevice.gatt) {
+        return { success: false }
+      }
+
+      const server = await iposDevice.gatt.connect()
+      let service: any = null
+      for (const uuid of IPOS_PRINTER_SERVICES) {
+        try {
+          service = await server.getPrimaryService(uuid)
+          if (service) break
+        } catch {
+          // try next UUID
+        }
+      }
+      if (!service) return { success: false }
+
+      const chars = await service.getCharacteristics()
+      const writeChar = chars.find(
+        (c: any) =>
+          c.properties?.write ||
+          c.properties?.writeWithoutResponse ||
+          c.properties?.writeWithResponse
+      )
+      if (!writeChar) return { success: false }
+
+      cachedIposCharacteristic = writeChar
+      cachedIposDeviceName = iposDevice.name || "IposPrinter"
+      iposDevice.addEventListener("gattserverdisconnected", () => {
+        cachedIposCharacteristic = null
+      })
+    }
+
+    const CHUNK_SIZE = 50
+    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+      const chunk = bytes.slice(i, i + CHUNK_SIZE)
+      if (cachedIposCharacteristic.writeValueWithoutResponse) {
+        await cachedIposCharacteristic.writeValueWithoutResponse(chunk)
+      } else {
+        await cachedIposCharacteristic.writeValue(chunk)
+      }
+      await new Promise((r) => setTimeout(r, 20))
+    }
+
+    return { success: true, printerName: cachedIposDeviceName || "IposPrinter" }
+  } catch {
+    cachedIposCharacteristic = null
+    return { success: false }
+  }
+}
+
+/**
+ * 3. Local Android Print Service WebSocket (e.g. RawBT / local IposPrinter bridge on ws://127.0.0.1:40213/).
+ * Fails fast (400ms) if no local print daemon is running.
+ */
+function tryLocalPrintSocket(bytes: Uint8Array): Promise<boolean> {
+  if (typeof window === "undefined" || typeof WebSocket === "undefined") {
+    return Promise.resolve(false)
+  }
+
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeout)
+      resolve(ok)
+    }
+
+    const timeout = setTimeout(() => {
+      try {
+        ws.close()
+      } catch {}
+      finish(false)
+    }, 450)
+
+    let ws: WebSocket
+    try {
+      ws = new WebSocket("ws://127.0.0.1:40213/")
+    } catch {
+      finish(false)
+      return
+    }
+
+    ws.onopen = () => {
+      try {
+        ws.send(bytes)
+        setTimeout(() => {
+          try {
+            ws.close()
+          } catch {}
+          finish(true)
+        }, 100)
+      } catch {
+        finish(false)
+      }
+    }
+
+    ws.onerror = () => {
+      finish(false)
+    }
+  })
+}
+
+/**
+ * Automatically prints directly to IposPrinter on the Q5PRO handheld terminal:
+ * 1. Native IposPrinter / POS Steward WebView Bridge
+ * 2. Silent auto-connect to paired IposPrinter
+ * 3. Local Android IposPrinter / RawBT WebSocket daemon
+ * 4. Instant 58mm Browser Print (Android Print Spooler) fallback
  */
 export async function directPrintTerminal(
   data: TerminalReceiptData,
@@ -553,8 +494,6 @@ export async function directPrintTerminal(
   method: string
   bridgeName?: string
   printerName?: string
-  error?: string
-  requiresPairing?: boolean
 }> {
   if (typeof window === "undefined") {
     return { success: false, method: "ssr" }
@@ -563,46 +502,42 @@ export async function directPrintTerminal(
   const text = buildReceiptText(data, settings)
   const bytes = buildEscPosBytes(data, settings)
 
-  // 1. Try active Web Bluetooth connection
-  if (cachedBluetoothCharacteristic && cachedBluetoothDevice?.gatt?.connected) {
-    const btRes = await printViaWebBluetooth(data, settings)
-    if (btRes.success) {
-      return {
-        success: true,
-        method: "web_bluetooth",
-        printerName: getConnectedBluetoothPrinterName() || "Bluetooth Thermal",
-      }
-    }
-  }
-
-  // 2. Try native Android WebView Hardware Bridge
-  const bridgeRes = checkHardwareBridges(text, bytes)
+  // 1. Native IposPrinter / POS Steward JS Bridge
+  const bridgeRes = tryIposNativeBridge(text, bytes)
   if (bridgeRes) {
     return bridgeRes
   }
 
-  // 3. If Web Bluetooth is supported by browser but not paired yet, flag it
-  if (isWebBluetoothSupported() && !cachedBluetoothCharacteristic) {
+  // 2. Silent automatic connection to paired IposPrinter
+  const autoRes = await tryAutoConnectIposPrinter(bytes)
+  if (autoRes.success) {
     return {
-      success: false,
-      method: "bluetooth_not_paired",
-      requiresPairing: true,
-      error:
-        "No direct hardware bridge found. Pair the Q5PRO built-in Bluetooth printer to enable zero-dialog direct printing.",
+      success: true,
+      method: "IposPrinter Direct",
+      printerName: autoRes.printerName || "IposPrinter",
     }
   }
 
-  // 4. Final Fallback: Instant Browser Print (window.print())
+  // 3. Local Android IposPrinter / RawBT Print Socket
+  const wsOk = await tryLocalPrintSocket(bytes)
+  if (wsOk) {
+    return {
+      success: true,
+      method: "IposPrinter Service",
+      printerName: "IposPrinter",
+    }
+  }
+
+  // 4. Instant 58mm Print Fallback (works out-of-the-box on Q5PRO)
   const printRes = triggerBrowserPrint()
   return {
     success: printRes.success,
-    method: "browser_print_fallback",
+    method: "IposPrinter (Print Spooler)",
   }
 }
 
 /**
- * Triggers standard browser printing with @media print styling.
- * This is verified to work on the Q5PRO Android 6.0 terminal via Android Print Spooler.
+ * Triggers standard 58mm thermal browser print (@media print styling).
  */
 export function triggerBrowserPrint(): { success: boolean; method: string } {
   if (typeof window === "undefined") return { success: false, method: "ssr" }

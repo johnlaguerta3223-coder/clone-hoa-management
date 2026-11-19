@@ -168,6 +168,14 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
             typeof item.period_from === "string" ? item.period_from : undefined,
           period_to:
             typeof item.period_to === "string" ? item.period_to : undefined,
+          months: Array.isArray(item.months)
+            ? item.months.filter((m): m is string => typeof m === "string")
+            : item.months && typeof item.months === "object"
+              ? Object.values(item.months as Record<string, unknown>).filter(
+                  (m): m is string => typeof m === "string"
+                )
+              : undefined,
+          source: typeof item.source === "string" ? item.source : undefined,
           amount: Number(item.amount ?? 0) || 0,
           status: item.status === "Pending" ? "Pending" : "Paid",
           paid_at: String(item.paid_at ?? "").trim(),

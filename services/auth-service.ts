@@ -3,7 +3,11 @@ import { signInWithEmailAndPassword, signOut } from "firebase/auth"
 import { auth } from "@/lib/firebase"
 import { requestJson } from "@/services/api-client"
 
-export async function signInStudent(email: string, password: string) {
+export async function signInStudent(
+  email: string,
+  password: string,
+  options: { blockCollectorOnDesktop?: boolean } = {}
+): Promise<{ access_role: number }> {
   try {
     if (!email.includes("@")) {
       const result = await requestJson<{ email: string }>(
@@ -24,7 +28,7 @@ export async function signInStudent(email: string, password: string) {
     }
 
     const idToken = await credential.user.getIdToken(true)
-    await requestJson<{ success: boolean; access_role: number }>(
+    const session = await requestJson<{ success: boolean; access_role: number }>(
       "/api/auth/session",
       {
         method: "POST",
@@ -32,6 +36,25 @@ export async function signInStudent(email: string, password: string) {
       },
       "Unable to sign in."
     )
+
+    // Collector accounts are restricted to the mobile transaction terminal.
+    if (
+      options.blockCollectorOnDesktop &&
+      session.access_role === 3 &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 640px)").matches
+    ) {
+      await requestJson<{ success: boolean }>(
+        "/api/auth/session",
+        { method: "DELETE" },
+        "Unable to close the session."
+      ).catch(() => undefined)
+      throw new Error(
+        "Collector accounts can only sign in on a mobile device (transaction terminal)."
+      )
+    }
+
+    return { access_role: session.access_role }
   } catch (error) {
     if (auth.currentUser) await signOut(auth).catch(() => undefined)
     throw error

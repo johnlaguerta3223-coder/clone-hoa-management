@@ -53,6 +53,12 @@ export const MODULES = {
     group: "Manage System",
     description: "Publish the terms and service agreement.",
   },
+  "system-settings": {
+    title: "System & Printer Settings",
+    permission: "systemSettings",
+    group: "Manage System",
+    description: "Configure system name, address, and thermal printer for terminals.",
+  },
   profile: {
     title: "Profile",
     permission: "profile",
@@ -152,6 +158,8 @@ export type ResidencePaymentRecord = {
   applicable_period: string
   period_from?: string
   period_to?: string
+  months?: string[]
+  source?: string
   amount: number
   status: "Paid" | "Pending"
   paid_at: string
@@ -248,6 +256,7 @@ export const PERMISSION_LABELS: Record<PagePermission, string> = {
   announcements: "Announcements",
   archiveResidence: "Archive Residence",
   termsAndConditions: "Manage Terms and Conditions",
+  systemSettings: "System & Printer Settings",
   manageAccessRoles: "Access Roles",
   profile: "Profile",
 }

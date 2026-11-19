@@ -20,8 +20,10 @@ export function useLogin() {
     const password = String(formData.get("password") ?? "")
 
     try {
-      await signInStudent(email, password)
-      router.replace("/dashboard")
+      const { access_role } = await signInStudent(email, password, {
+        blockCollectorOnDesktop: true,
+      })
+      router.replace(access_role === 3 ? "/terminal" : "/dashboard")
       router.refresh()
     } catch (signInError) {
       setError(

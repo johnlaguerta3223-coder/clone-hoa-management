@@ -107,12 +107,12 @@ export function LoginForm({
       </CardContent>
 
       <CardFooter className="justify-center">
-        <FieldDescription className="text-center text-xs">
+        {/* <FieldDescription className="text-center text-xs">
           Don&apos;t have a residence account?{" "}
           <Button asChild variant="link" size="sm" className="px-1 text-xs">
             <Link href="/register">Register Account</Link>
           </Button>
-        </FieldDescription>
+        </FieldDescription> */}
       </CardFooter>
     </Card>
   )

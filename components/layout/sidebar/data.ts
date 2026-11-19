@@ -9,6 +9,7 @@ import {
   Archive,
   Megaphone,
   ClipboardList,
+  Printer,
 } from "lucide-react"
 import {
   canAccess,
@@ -44,7 +45,9 @@ export function sidebarNavigation(
       ...item,
       icon:
         item.group === "Manage System"
-          ? Settings
+          ? item.href.includes("system-settings")
+            ? Printer
+            : Settings
           : item.href.includes("profile")
             ? UserRound
             : item.href.includes("collector-payments")

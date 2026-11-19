@@ -197,3 +197,30 @@
     50% { transform: rotate(10deg); }
   }
 }
+
+/* Collector terminal: thermal receipt feed animation */
+@theme {
+  --animate-receipt-print: receipt-print 3s cubic-bezier(0.45, 0.05, 0.55, 0.95) both;
+
+  @keyframes receipt-print {
+    0% { transform: translateY(-100%); }
+    10% { transform: translateY(-92%); }
+    20% { transform: translateY(-80%); }
+    35% { transform: translateY(-62%); }
+    50% { transform: translateY(-45%); }
+    65% { transform: translateY(-28%); }
+    80% { transform: translateY(-12%); }
+    100% { transform: translateY(0); }
+  }
+}
+
+/* Print only the terminal receipt (58mm thermal paper) */
+@media print {
+  @page { size: 58mm auto; margin: 0; }
+  body.print-receipt * { visibility: hidden !important; }
+  body.print-receipt #terminal-print-receipt,
+  body.print-receipt #terminal-print-receipt * { visibility: visible !important; }
+  body.print-receipt #terminal-print-receipt {
+    position: fixed; top: 0; left: 0; width: 58mm; box-shadow: none;
+  }
+}

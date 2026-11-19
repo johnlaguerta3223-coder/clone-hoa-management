@@ -36,6 +36,7 @@ export const PAGE_ACCESS = {
   announcements: [1, 2],
   archiveResidence: [1, 2],
   termsAndConditions: [1],
+  systemSettings: [1],
   manageAccessRoles: [1],
   profile: [1, 2, 3, 4],
 } as const satisfies Record<string, readonly AccessRole[]>

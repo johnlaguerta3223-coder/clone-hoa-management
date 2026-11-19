@@ -1,0 +1,186 @@
+import { randomUUID } from "node:crypto"
+import { z } from "zod"
+import { getAdminDatabase } from "@/lib/firebase-admin"
+import {
+  BILLING_MONTHS,
+  formatMonthsLabel,
+  monthsCoveredByPayment,
+  sortMonths,
+} from "@/lib/payment-months"
+import { getCurrentSession } from "@/lib/session"
+
+export const runtime = "nodejs"
+
+const terminalPaymentSchema = z.object({
+  residence_id: z.string().trim().min(1, "Select a residence."),
+  months: z
+    .array(z.string().trim())
+    .min(1, "Select at least one month.")
+    .max(BILLING_MONTHS.length),
+  amount: z.coerce.number().positive("Amount must be greater than 0."),
+  notes: z.string().trim().max(300).optional().default(""),
+})
+
+export async function POST(request: Request) {
+  try {
+    const session = await getCurrentSession()
+    if (!session || session.role !== 3) {
+      return Response.json(
+        { error: "Only collector accounts can use the payment terminal." },
+        { status: 403 }
+      )
+    }
+    if (request.headers.get("origin") !== new URL(request.url).origin) {
+      return Response.json({ error: "Invalid request origin." }, { status: 403 })
+    }
+
+    const parsed = terminalPaymentSchema.safeParse(
+      await request.json().catch(() => null)
+    )
+    if (!parsed.success) {
+      return Response.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid payment details." },
+        { status: 400 }
+      )
+    }
+    const input = parsed.data
+
+    const invalidMonth = input.months.find((m) => !BILLING_MONTHS.includes(m))
+    if (invalidMonth) {
+      return Response.json(
+        { error: `${invalidMonth} is not a valid billing month.` },
+        { status: 400 }
+      )
+    }
+    const months = sortMonths(Array.from(new Set(input.months)))
+
+    const db = getAdminDatabase()
+    const residenceRef = db.ref(`residences/${input.residence_id}`)
+    const residence = (await residenceRef.get()).val() as Record<
+      string,
+      unknown
+    > | null
+    if (
+      !residence ||
+      residence.is_deleted === 1 ||
+      residence.is_deleted === true
+    ) {
+      return Response.json({ error: "Residence not found." }, { status: 404 })
+    }
+
+    // Block months that already have a payment on record.
+    const payments = (residence.payments ?? {}) as Record<
+      string,
+      Record<string, unknown>
+    >
+    const alreadyCovered = new Set(
+      Object.values(payments).flatMap((p) =>
+        p && typeof p === "object"
+          ? monthsCoveredByPayment({
+              applicable_period: String(p.applicable_period ?? ""),
+              period_from:
+                typeof p.period_from === "string" ? p.period_from : undefined,
+              period_to: typeof p.period_to === "string" ? p.period_to : undefined,
+              months: Array.isArray(p.months)
+                ? (p.months as unknown[]).filter(
+                    (m): m is string => typeof m === "string"
+                  )
+                : undefined,
+            })
+          : []
+      )
+    )
+    const conflicts = months.filter((m) => alreadyCovered.has(m))
+    if (conflicts.length) {
+      return Response.json(
+        {
+          error: `Already paid: ${conflicts.join(", ")}. Refresh and select unpaid months only.`,
+        },
+        { status: 409 }
+      )
+    }
+
+    const now = Date.now()
+    const manilaDate = new Date(now).toLocaleDateString("en-CA", {
+      timeZone: "Asia/Manila",
+    })
+    const reference_no = `OR-${manilaDate.replaceAll("-", "")}-${randomUUID()
+      .slice(0, 6)
+      .toUpperCase()}`
+    const paymentId = `pay_${now}_${randomUUID().slice(0, 6)}`
+    const logId = `log_${now}_${randomUUID().slice(0, 6)}`
+    const collectorName = session.name || session.email
+    const applicable_period = formatMonthsLabel(months)
+    const description = "Monthly HOA Dues"
+    const notes = input.notes
+      ? `${input.notes} (Terminal collection)`
+      : "Terminal collection"
+
+    const snapshot = {
+      reference_no,
+      description,
+      applicable_period,
+      amount: input.amount,
+      paid_at: manilaDate,
+      status: "Paid" as const,
+      notes,
+    }
+
+    await residenceRef.update({
+      [`payments/${paymentId}`]: {
+        ...snapshot,
+        months,
+        period_from: months[0],
+        period_to: months[months.length - 1],
+        source: "terminal",
+        added_by: collectorName,
+        collector_id: session.userId,
+        created_at: now,
+        logs: {
+          [logId]: {
+            action: "Created",
+            actor_name: collectorName,
+            actor_id: session.userId,
+            created_at: now,
+            summary: `Terminal payment ${reference_no} (${applicable_period})`,
+            data: snapshot,
+          },
+        },
+      },
+      [`logs/${logId}`]: {
+        action: "Payment Recorded",
+        details: `Terminal payment ${reference_no} (${applicable_period}) - PHP ${input.amount.toLocaleString(
+          "en-PH",
+          { minimumFractionDigits: 2 }
+        )} [Paid] collected by ${collectorName}.`,
+        actor_name: collectorName,
+        actor_id: session.userId,
+        created_at: now,
+      },
+      updated_at: now,
+      updated_by: session.userId,
+    })
+
+    return Response.json({
+      success: true,
+      receipt: {
+        payment_id: paymentId,
+        reference_no,
+        applicable_period,
+        months,
+        amount: input.amount,
+        paid_at: manilaDate,
+        created_at: now,
+        status: "Paid",
+        collector_name: collectorName,
+        notes,
+      },
+    })
+  } catch (error) {
+    console.error("Unable to record terminal payment", error)
+    return Response.json(
+      { error: "Unable to record payment. Please try again." },
+      { status: 500 }
+    )
+  }
+}

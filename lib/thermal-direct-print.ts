@@ -114,6 +114,30 @@ export function buildReceiptText(
       })}`
     )
   )
+  if (typeof data.amount_received === "number") {
+    lines.push(
+      row(
+        "Cash Received:",
+        `${symbol}${data.amount_received.toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      )
+    )
+    const changeVal =
+      typeof data.change === "number"
+        ? data.change
+        : Math.max(0, data.amount_received - data.amount)
+    lines.push(
+      row(
+        "Change:",
+        `${symbol}${changeVal.toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      )
+    )
+  }
   lines.push(div)
 
   lines.push(row("Collector:", data.collector_name))
@@ -251,6 +275,30 @@ export function buildEscPosBytes(
   )
   bytes.push(0x1d, 0x21, 0x00)
   bytes.push(0x1b, 0x45, 0x00)
+  if (typeof data.amount_received === "number") {
+    writeText(
+      row(
+        "Cash Received:",
+        `${symbol}${data.amount_received.toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      )
+    )
+    const changeVal =
+      typeof data.change === "number"
+        ? data.change
+        : Math.max(0, data.amount_received - data.amount)
+    writeText(
+      row(
+        "Change:",
+        `${symbol}${changeVal.toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      )
+    )
+  }
   writeText(div + "\n")
 
   writeText(row("Collector:", data.collector_name))

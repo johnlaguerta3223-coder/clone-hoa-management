@@ -6,6 +6,8 @@ export type TerminalReceiptData = {
   applicable_period: string
   months: string[]
   amount: number
+  amount_received?: number
+  change?: number
   paid_at: string
   created_at: number
   status: "Paid"
@@ -148,6 +150,21 @@ export function TerminalReceipt({
         <span>TOTAL PAID</span>
         <span>{peso(data.amount, symbol)}</span>
       </div>
+      {typeof data.amount_received === "number" ? (
+        <div className="mt-1 space-y-0.5">
+          <Row label="Cash Received" value={peso(data.amount_received, symbol)} />
+          <Row
+            label="Change"
+            value={peso(
+              typeof data.change === "number"
+                ? data.change
+                : Math.max(0, data.amount_received - data.amount),
+              symbol
+            )}
+            strong
+          />
+        </div>
+      ) : null}
 
       <Divider />
       <Row label="Collector" value={data.collector_name} strong />

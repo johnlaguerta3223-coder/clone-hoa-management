@@ -11,13 +11,19 @@ import { getCurrentSession } from "@/lib/session"
 
 export const runtime = "nodejs"
 
+const MONTHLY_DUES_RATE = 150
+
 const terminalPaymentSchema = z.object({
   residence_id: z.string().trim().min(1, "Select a residence."),
   months: z
     .array(z.string().trim())
     .min(1, "Select at least one month.")
     .max(BILLING_MONTHS.length),
-  amount: z.coerce.number().positive("Amount must be greater than 0."),
+  amount: z.coerce.number().positive("Amount must be greater than 0.").optional(),
+  amount_received: z.coerce
+    .number()
+    .nonnegative("Amount received cannot be negative.")
+    .optional(),
   notes: z.string().trim().max(300).optional().default(""),
 })
 
@@ -100,6 +106,21 @@ export async function POST(request: Request) {
       )
     }
 
+    const computedTotal = months.length * MONTHLY_DUES_RATE
+    const amountReceived =
+      typeof input.amount_received === "number"
+        ? input.amount_received
+        : computedTotal
+    if (amountReceived < computedTotal) {
+      return Response.json(
+        {
+          error: `Amount received (${amountReceived.toFixed(2)}) cannot be less than the total due (${computedTotal.toFixed(2)}).`,
+        },
+        { status: 400 }
+      )
+    }
+    const change = Number((amountReceived - computedTotal).toFixed(2))
+
     const now = Date.now()
     const manilaDate = new Date(now).toLocaleDateString("en-CA", {
       timeZone: "Asia/Manila",
@@ -120,7 +141,9 @@ export async function POST(request: Request) {
       reference_no,
       description,
       applicable_period,
-      amount: input.amount,
+      amount: computedTotal,
+      amount_received: amountReceived,
+      change,
       paid_at: manilaDate,
       status: "Paid" as const,
       notes,
@@ -149,7 +172,7 @@ export async function POST(request: Request) {
       },
       [`logs/${logId}`]: {
         action: "Payment Recorded",
-        details: `Terminal payment ${reference_no} (${applicable_period}) - PHP ${input.amount.toLocaleString(
+        details: `Terminal payment ${reference_no} (${applicable_period}) - PHP ${computedTotal.toLocaleString(
           "en-PH",
           { minimumFractionDigits: 2 }
         )} [Paid] collected by ${collectorName}.`,
@@ -168,7 +191,9 @@ export async function POST(request: Request) {
         reference_no,
         applicable_period,
         months,
-        amount: input.amount,
+        amount: computedTotal,
+        amount_received: amountReceived,
+        change,
         paid_at: manilaDate,
         created_at: now,
         status: "Paid",

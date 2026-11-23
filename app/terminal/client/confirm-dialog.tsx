@@ -13,7 +13,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { formatMonthsLabel } from "@/lib/payment-months"
+import {
+  formatMonthsLabel,
+  type PaymentPromoBreakdown,
+} from "@/lib/payment-months"
 import {
   MONTHLY_DUES_RATE,
   residenceAddress,
@@ -29,6 +32,7 @@ export function ConfirmDialog({
   systemName,
   now,
   notes,
+  promo,
   totalDue,
   receivedValue,
   changeAmount,
@@ -45,6 +49,7 @@ export function ConfirmDialog({
   systemName: string
   now: Date | null
   notes: string
+  promo: PaymentPromoBreakdown
   totalDue: number
   receivedValue: number
   changeAmount: number
@@ -130,9 +135,33 @@ export function ConfirmDialog({
               </div>
               <Separator />
               <div className="space-y-1.5">
+                {promo.hasPromo ? (
+                  <>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        Subtotal ({sortedMonths.length} ×{" "}
+                        {peso(MONTHLY_DUES_RATE)})
+                      </span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {peso(promo.subtotal)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300">
+                      <span className="font-medium">
+                        1-Year Promo ({promo.promoYears.join(", ")} · -
+                        {promo.promoFreeMonths} mos.)
+                      </span>
+                      <span className="font-mono font-semibold">
+                        -{peso(promo.discount)}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">
-                    Total Due ({sortedMonths.length} × {peso(MONTHLY_DUES_RATE)})
+                    {promo.hasPromo
+                      ? `Total Due (${peso(promo.subtotal)} - ${peso(promo.discount)})`
+                      : `Total Due (${sortedMonths.length} × ${peso(MONTHLY_DUES_RATE)})`}
                   </span>
                   <span className="font-mono text-xl font-black text-primary">
                     {peso(totalDue)}

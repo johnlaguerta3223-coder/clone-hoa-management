@@ -1,3 +1,4 @@
+import { resolvePaymentReceiptBreakdown } from "@/lib/payment-months"
 import { cn } from "@/lib/utils"
 import type { SystemSettings } from "@/lib/system-settings"
 
@@ -6,6 +7,9 @@ export type TerminalReceiptData = {
   applicable_period: string
   months: string[]
   amount: number
+  subtotal?: number
+  discount?: number
+  promo_free_months?: number
   amount_received?: number
   change?: number
   paid_at: string
@@ -83,7 +87,8 @@ export function TerminalReceipt({
     minute: "2-digit",
     second: "2-digit",
   })
-  const perMonth = data.months.length ? data.amount / data.months.length : 0
+  const { subtotal, discount, promoFreeMonths, perMonth } =
+    resolvePaymentReceiptBreakdown(data)
 
   const systemName = settings?.system_name || "UHVHAI"
   const subName = settings?.sub_name || "United Homeowners of Vista Verde"
@@ -146,6 +151,15 @@ export function TerminalReceipt({
       <Row label="Period" value={data.applicable_period} />
 
       <Divider />
+      {discount > 0 ? (
+        <div className="mb-1 space-y-0.5">
+          <Row label="Subtotal" value={peso(subtotal, symbol)} />
+          <Row
+            label={`Promo (-${promoFreeMonths} mos.)`}
+            value={`-${peso(discount, symbol)}`}
+          />
+        </div>
+      ) : null}
       <div className="flex items-center justify-between text-sm font-black text-neutral-900">
         <span>TOTAL PAID</span>
         <span>{peso(data.amount, symbol)}</span>

@@ -18,7 +18,11 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { SearchDropdown } from "@/components/ui/search-dropdown"
 import { MonthPicker } from "@/components/terminal/month-picker"
-import { BILLING_MONTHS, formatMonthsLabel } from "@/lib/payment-months"
+import {
+  BILLING_MONTHS,
+  formatMonthsLabel,
+  type PaymentPromoBreakdown,
+} from "@/lib/payment-months"
 import {
   MONTHLY_DUES_RATE,
   residenceAddress,
@@ -40,6 +44,7 @@ export function PaymentForm({
   year,
   months,
   sortedMonths,
+  promo,
   totalDue,
   amountReceived,
   hasReceivedInput,
@@ -69,6 +74,7 @@ export function PaymentForm({
   year: string
   months: string[]
   sortedMonths: string[]
+  promo: PaymentPromoBreakdown
   totalDue: number
   amountReceived: string
   hasReceivedInput: boolean
@@ -219,6 +225,24 @@ export function PaymentForm({
             <span>{formatMonthsLabel(sortedMonths)}</span>
           </span>
         ) : null}
+        {promo.hasPromo ? (
+          <div className="mt-2 flex items-center gap-2 rounded-lg border bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">
+            <Badge className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-600">
+              Promo
+            </Badge>
+            <span>
+              1-Year Promo Applied ({promo.promoYears.join(", ")}): 12 months
+              minus {promo.promoFreeMonths} months ({peso(promo.subtotal)} -{" "}
+              {peso(promo.discount)} = {peso(totalDue)})
+            </span>
+          </div>
+        ) : (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Promo: Select all 12 months of the same year for 2 months free (
+            {peso(12 * MONTHLY_DUES_RATE)} - {peso(2 * MONTHLY_DUES_RATE)} ={" "}
+            {peso(10 * MONTHLY_DUES_RATE)}).
+          </p>
+        )}
       </Field>
 
       {/* Auto-computed Total Due (₱150/month) */}
@@ -229,13 +253,35 @@ export function PaymentForm({
             {peso(MONTHLY_DUES_RATE)} / month
           </span>
         </div>
-        <div className="mt-2 flex items-baseline items-end justify-between">
+        {promo.hasPromo ? (
+          <div className="mt-2 space-y-1 border-t pt-2 text-xs">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span>
+                Subtotal ({sortedMonths.length} × {peso(MONTHLY_DUES_RATE)})
+              </span>
+              <span className="font-mono font-semibold text-foreground">
+                {peso(promo.subtotal)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300">
+              <span className="font-medium">
+                Promo (Less {promo.promoFreeMonths} months)
+              </span>
+              <span className="font-mono font-semibold">
+                - {peso(promo.discount)}
+              </span>
+            </div>
+          </div>
+        ) : null}
+        <div className="mt-2 flex items-end justify-between">
           <span className="text-sm font-semibold text-foreground">
             Total Due
           </span>
           <span className="flex flex-col items-end font-mono text-2xl leading-5 font-black">
             <span className="text-[10px] text-muted-foreground">
-              ({sortedMonths.length} × {peso(MONTHLY_DUES_RATE)})
+              {promo.hasPromo
+                ? `(${peso(promo.subtotal)} - ${peso(promo.discount)})`
+                : `(${sortedMonths.length} × ${peso(MONTHLY_DUES_RATE)})`}
             </span>
             {peso(totalDue)}
           </span>
@@ -333,11 +379,23 @@ export function PaymentForm({
         }}
       >
         <div className="mb-2 flex items-end justify-between text-xs text-muted-foreground">
-          <span>
-            {sortedMonths.length} month
-            {sortedMonths.length === 1 ? "" : "s"}
-          </span>
+          <div className="flex flex-col">
+            <span>
+              {sortedMonths.length} month
+              {sortedMonths.length === 1 ? "" : "s"}
+            </span>
+            {promo.hasPromo ? (
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                Promo: -{peso(promo.discount)}
+              </span>
+            ) : null}
+          </div>
           <div className="flex flex-col items-end justify-end">
+            {promo.hasPromo ? (
+              <span className="font-mono text-[10px] text-muted-foreground">
+                ({peso(promo.subtotal)} - {peso(promo.discount)})
+              </span>
+            ) : null}
             <span className="font-mono text-base font-bold text-foreground">
               {peso(totalDue)}
             </span>

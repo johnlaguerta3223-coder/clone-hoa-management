@@ -58,6 +58,80 @@ export function sortMonths(months: string[]) {
   )
 }
 
+export const PROMO_MONTHS_REQUIRED = 12
+export const PROMO_FREE_MONTHS = 2
+
+export type PaymentPromoBreakdown = {
+  monthCount: number
+  monthlyRate: number
+  subtotal: number
+  promoYears: string[]
+  promoFreeMonths: number
+  discount: number
+  totalDue: number
+  hasPromo: boolean
+}
+
+/** Computes the 1-year (all 12 months in the same calendar year) 2-month free promo. */
+export function calculatePaymentPromo(
+  months: string[],
+  monthlyRate = 150
+): PaymentPromoBreakdown {
+  const uniqueValid = sortMonths(
+    Array.from(new Set(months)).filter((m) => BILLING_MONTHS.includes(m))
+  )
+  const yearCounts = new Map<string, number>()
+  for (const label of uniqueValid) {
+    const year = label.split(" ")[1]
+    if (!year) continue
+    yearCounts.set(year, (yearCounts.get(year) ?? 0) + 1)
+  }
+
+  const promoYears = Array.from(yearCounts.entries())
+    .filter(([, count]) => count === PROMO_MONTHS_REQUIRED)
+    .map(([year]) => year)
+
+  const subtotal = uniqueValid.length * monthlyRate
+  const promoFreeMonths = promoYears.length * PROMO_FREE_MONTHS
+  const discount = promoFreeMonths * monthlyRate
+  const totalDue = Math.max(0, subtotal - discount)
+
+  return {
+    monthCount: uniqueValid.length,
+    monthlyRate,
+    subtotal,
+    promoYears,
+    promoFreeMonths,
+    discount,
+    totalDue,
+    hasPromo: discount > 0,
+  }
+}
+
+/** Resolves subtotal, promo discount, and per-month rate for a terminal receipt. */
+export function resolvePaymentReceiptBreakdown(data: {
+  months: string[]
+  amount: number
+  subtotal?: number
+  discount?: number
+  promo_free_months?: number
+}) {
+  const fallback = calculatePaymentPromo(data.months)
+  const subtotal =
+    typeof data.subtotal === "number" ? data.subtotal : fallback.subtotal
+  const discount =
+    typeof data.discount === "number" ? data.discount : fallback.discount
+  const promoFreeMonths =
+    typeof data.promo_free_months === "number"
+      ? data.promo_free_months
+      : fallback.promoFreeMonths
+  const perMonth = data.months.length
+    ? (subtotal > 0 ? subtotal : data.amount) / data.months.length
+    : 0
+
+  return { subtotal, discount, promoFreeMonths, perMonth }
+}
+
 /** Builds a compact label, e.g. "Jan 2026 – Mar 2026" or "Jan, Mar 2026". */
 export function formatMonthsLabel(months: string[]) {
   const sorted = sortMonths(months)

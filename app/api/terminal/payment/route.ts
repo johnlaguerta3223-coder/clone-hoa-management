@@ -3,6 +3,7 @@ import { z } from "zod"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import {
   BILLING_MONTHS,
+  calculatePaymentPromo,
   formatMonthsLabel,
   monthsCoveredByPayment,
   sortMonths,
@@ -106,7 +107,8 @@ export async function POST(request: Request) {
       )
     }
 
-    const computedTotal = months.length * MONTHLY_DUES_RATE
+    const promo = calculatePaymentPromo(months, MONTHLY_DUES_RATE)
+    const computedTotal = promo.totalDue
     const amountReceived =
       typeof input.amount_received === "number"
         ? input.amount_received
@@ -133,8 +135,12 @@ export async function POST(request: Request) {
     const collectorName = session.name || session.email
     const applicable_period = formatMonthsLabel(months)
     const description = "Monthly HOA Dues"
-    const notes = input.notes
-      ? `${input.notes} (Terminal collection)`
+    const promoTag = promo.hasPromo
+      ? `1-Year Promo (${promo.subtotal} - ${promo.discount})`
+      : ""
+    const noteParts = [input.notes, promoTag].filter(Boolean)
+    const notes = noteParts.length
+      ? `${noteParts.join(" · ")} (Terminal collection)`
       : "Terminal collection"
 
     const snapshot = {
@@ -142,6 +148,9 @@ export async function POST(request: Request) {
       description,
       applicable_period,
       amount: computedTotal,
+      subtotal: promo.subtotal,
+      discount: promo.discount,
+      promo_free_months: promo.promoFreeMonths,
       amount_received: amountReceived,
       change,
       paid_at: manilaDate,
@@ -192,6 +201,9 @@ export async function POST(request: Request) {
         applicable_period,
         months,
         amount: computedTotal,
+        subtotal: promo.subtotal,
+        discount: promo.discount,
+        promo_free_months: promo.promoFreeMonths,
         amount_received: amountReceived,
         change,
         paid_at: manilaDate,

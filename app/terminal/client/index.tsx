@@ -7,7 +7,11 @@ import {
   type TerminalReceiptData,
 } from "@/components/terminal/terminal-receipt"
 import { useNow } from "@/components/workspace/dashboard/hooks/use-now"
-import { BILLING_MONTHS, sortMonths } from "@/lib/payment-months"
+import {
+  BILLING_MONTHS,
+  calculatePaymentPromo,
+  sortMonths,
+} from "@/lib/payment-months"
 import type { SystemSettings } from "@/lib/system-settings"
 import { directPrintTerminal } from "@/lib/thermal-direct-print"
 import { requestJson } from "@/services/api-client"
@@ -151,8 +155,12 @@ export function TerminalClient({
     })
   }, [sortedResidences, selectedStreet])
 
-  const sortedMonths = sortMonths(months)
-  const totalDue = sortedMonths.length * MONTHLY_DUES_RATE
+  const sortedMonths = useMemo(() => sortMonths(months), [months])
+  const promo = useMemo(
+    () => calculatePaymentPromo(sortedMonths, MONTHLY_DUES_RATE),
+    [sortedMonths]
+  )
+  const totalDue = promo.totalDue
   const hasReceivedInput = amountReceived.trim() !== ""
   const receivedValue = hasReceivedInput ? Number(amountReceived) : NaN
   const isAmountShort =
@@ -362,6 +370,7 @@ export function TerminalClient({
               year={year}
               months={months}
               sortedMonths={sortedMonths}
+              promo={promo}
               totalDue={totalDue}
               amountReceived={amountReceived}
               hasReceivedInput={hasReceivedInput}
@@ -411,6 +420,7 @@ export function TerminalClient({
         systemName={systemName}
         now={now}
         notes={notes}
+        promo={promo}
         totalDue={totalDue}
         receivedValue={receivedValue}
         changeAmount={changeAmount}

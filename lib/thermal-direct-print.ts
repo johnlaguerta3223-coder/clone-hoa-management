@@ -1,5 +1,13 @@
+import { resolvePaymentReceiptBreakdown } from "@/lib/payment-months"
 import type { SystemSettings } from "@/lib/system-settings"
 import type { TerminalReceiptData } from "@/components/terminal/terminal-receipt"
+
+function formatReceiptAmount(value: number, symbol: string) {
+  return `${symbol}${value.toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
 
 /**
  * Standard thermal printer BLE GATT service UUIDs (for silent auto-reconnect to paired IposPrinter).
@@ -90,30 +98,24 @@ export function buildReceiptText(
   lines.push(div)
 
   lines.push("Applicable Months:")
-  const perMonth = data.months.length ? data.amount / data.months.length : 0
+  const { subtotal, discount, promoFreeMonths, perMonth } =
+    resolvePaymentReceiptBreakdown(data)
   for (const m of data.months) {
-    lines.push(
-      row(
-        `  ${m}`,
-        `${symbol}${perMonth.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`
-      )
-    )
+    lines.push(row(`  ${m}`, formatReceiptAmount(perMonth, symbol)))
   }
   lines.push(row("Period:", data.applicable_period))
   lines.push(div)
 
-  lines.push(
-    row(
-      "TOTAL PAID:",
-      `${symbol}${data.amount.toLocaleString("en-PH", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`
+  if (discount > 0) {
+    lines.push(row("Subtotal:", formatReceiptAmount(subtotal, symbol)))
+    lines.push(
+      row(
+        `Promo (-${promoFreeMonths} mos):`,
+        `-${formatReceiptAmount(discount, symbol)}`
+      )
     )
-  )
+  }
+  lines.push(row("TOTAL PAID:", formatReceiptAmount(data.amount, symbol)))
   if (typeof data.amount_received === "number") {
     lines.push(
       row(
@@ -246,33 +248,27 @@ export function buildEscPosBytes(
   writeText(div + "\n")
 
   writeText("Applicable Months:\n")
-  const perMonth = data.months.length ? data.amount / data.months.length : 0
+  const { subtotal, discount, promoFreeMonths, perMonth } =
+    resolvePaymentReceiptBreakdown(data)
   for (const m of data.months) {
-    writeText(
-      row(
-        `  ${m}`,
-        `${symbol}${perMonth.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`
-      )
-    )
+    writeText(row(`  ${m}`, formatReceiptAmount(perMonth, symbol)))
   }
   writeText(row("Period:", data.applicable_period))
   writeText(div + "\n")
 
+  if (discount > 0) {
+    writeText(row("Subtotal:", formatReceiptAmount(subtotal, symbol)))
+    writeText(
+      row(
+        `Promo (-${promoFreeMonths} mos):`,
+        `-${formatReceiptAmount(discount, symbol)}`
+      )
+    )
+  }
   // TOTAL PAID: Bold + Double Height
   bytes.push(0x1b, 0x45, 0x01)
   bytes.push(0x1d, 0x21, 0x01)
-  writeText(
-    row(
-      "TOTAL PAID:",
-      `${symbol}${data.amount.toLocaleString("en-PH", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`
-    )
-  )
+  writeText(row("TOTAL PAID:", formatReceiptAmount(data.amount, symbol)))
   bytes.push(0x1d, 0x21, 0x00)
   bytes.push(0x1b, 0x45, 0x00)
   if (typeof data.amount_received === "number") {

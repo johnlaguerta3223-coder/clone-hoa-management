@@ -61,7 +61,7 @@ export function MonthPicker({
           disabled={disabled || unpaidInYear.length === 0}
           onClick={() => onSelectMany(unpaidInYear, !allUnpaidSelected)}
         >
-          {allUnpaidSelected ? "Clear" : "All unpaid"}
+          {allUnpaidSelected ? "Clear" : "Select All"}
         </Button>
       </div>
 
@@ -85,7 +85,7 @@ export function MonthPicker({
               className={cn(
                 "relative h-14 flex-col gap-0.5 rounded-xl text-sm font-semibold",
                 isPaid &&
-                  "border-primary/30 bg-primary/10 text-primary disabled:opacity-100",
+                  "bg-muted text-primary disabled:opacity-70",
                 isPending &&
                   "border-amber-300 bg-amber-50 text-amber-700 disabled:opacity-100 dark:bg-amber-950/40 dark:text-amber-300"
               )}
@@ -113,14 +113,14 @@ export function MonthPicker({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+      {/* <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
         <Badge variant="outline">Unpaid</Badge>
         <Badge>Selected</Badge>
         <Badge variant="secondary" className="bg-primary/10 text-primary">
           Paid
         </Badge>
         <span>· Paid months can&apos;t be selected</span>
-      </div>
+      </div> */}
     </div>
   )
 }

@@ -174,7 +174,7 @@ export function SystemSettingsClient({
                 value={settings.currency_symbol}
                 disabled={!isRoot || saving}
                 className="w-28 font-mono font-bold"
-                placeholder="₱"
+                placeholder="PHP"
                 onChange={(e) =>
                   setSettings((s) => ({
                     ...s,

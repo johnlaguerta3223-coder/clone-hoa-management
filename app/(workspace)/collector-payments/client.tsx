@@ -245,7 +245,7 @@ export function CollectorPaymentsClient({
         return (
           <div className="flex flex-col text-xs">
             <span className="font-mono font-medium text-foreground">
-              OR #{latest.reference_no} • ₱
+              OR #{latest.reference_no} • PHP{" "}
               {Number(latest.amount || 0).toLocaleString()}
             </span>
             <span className="text-muted-foreground">
@@ -562,7 +562,7 @@ export function CollectorPaymentsClient({
                     {paymentModalResidence.payments?.length ?? 0})
                   </p>
                   <Badge variant="outline">
-                    Paid Total: ₱
+                    Paid Total: PHP{" "}
                     {(paymentModalResidence.payments ?? [])
                       .filter((p) => p.status === "Paid")
                       .reduce((acc, item) => acc + (item.amount || 0), 0)
@@ -585,7 +585,7 @@ export function CollectorPaymentsClient({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-foreground">
-                              ₱{Number(payment.amount || 0).toLocaleString()}
+                              PHP {Number(payment.amount || 0).toLocaleString()}
                             </span>
                             <Badge
                               variant={

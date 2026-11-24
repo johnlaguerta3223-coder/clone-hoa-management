@@ -21,7 +21,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   printer_target: "",
   printer_paper_width: "58mm",
   auto_direct_print: true,
-  currency_symbol: "₱",
+  currency_symbol: "PHP",
 }
 
 export async function loadSystemSettings(): Promise<SystemSettings> {
@@ -30,9 +30,14 @@ export async function loadSystemSettings(): Promise<SystemSettings> {
     const snapshot = await db.ref("system_settings").get()
     const val = snapshot.val() as Partial<SystemSettings> | null
     if (!val || typeof val !== "object") return DEFAULT_SYSTEM_SETTINGS
+    const rawSymbol =
+      typeof val.currency_symbol === "string" ? val.currency_symbol.trim() : ""
+    const currency_symbol =
+      rawSymbol && /^[\x20-\x7E]+$/.test(rawSymbol) ? rawSymbol : "PHP"
     return {
       ...DEFAULT_SYSTEM_SETTINGS,
       ...val,
+      currency_symbol,
     }
   } catch (error) {
     console.error("Failed to load system settings:", error)

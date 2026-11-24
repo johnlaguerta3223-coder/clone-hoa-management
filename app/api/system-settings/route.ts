@@ -36,7 +36,7 @@ const updateSettingsSchema = z.object({
   printer_target: z.string().trim().max(100).optional().default(""),
   printer_paper_width: z.enum(["58mm", "80mm"]).default("58mm"),
   auto_direct_print: z.boolean().default(true),
-  currency_symbol: z.string().trim().max(5).default("₱"),
+  currency_symbol: z.string().trim().max(5).default("PHP"),
 })
 
 export async function PATCH(request: Request) {

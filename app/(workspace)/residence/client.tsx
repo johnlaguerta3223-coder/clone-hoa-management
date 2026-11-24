@@ -862,8 +862,8 @@ export function PaymentLogsList({
                 <span className="font-semibold">
                   {entry.previous_data &&
                   entry.previous_data.amount !== entry.data.amount
-                    ? `₱${entry.previous_data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} → ₱${entry.data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`
-                    : `₱${entry.data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`}
+                    ? `PHP ${entry.previous_data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} → PHP ${entry.data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`
+                    : `PHP ${entry.data.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`}
                 </span>
               </div>
               <div>
@@ -979,7 +979,7 @@ function PaymentHistoryTable({
                     {payment.applicable_period || "—"}
                   </td>
                   <td className="p-3 font-semibold">
-                    ₱
+                    PHP{" "}
                     {payment.amount.toLocaleString("en-PH", {
                       minimumFractionDigits: 2,
                     })}

@@ -242,7 +242,7 @@ export default async function DashboardPage() {
               <div className="mt-3 flex items-baseline justify-between border-t border-emerald-200/60 dark:border-emerald-900/40 pt-2">
                 <span className="text-xs text-muted-foreground">Total Collected</span>
                 <span className="font-mono text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">
-                  ₱{totalPaidAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  PHP {totalPaidAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
@@ -269,7 +269,7 @@ export default async function DashboardPage() {
               <div className="mt-3 flex items-baseline justify-between border-t border-amber-200/60 dark:border-amber-900/40 pt-2">
                 <span className="text-xs text-muted-foreground">Pending Approval</span>
                 <span className="font-mono text-2xl font-extrabold text-amber-700 dark:text-amber-300">
-                  ₱{totalPendingAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  PHP {totalPendingAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
@@ -361,7 +361,7 @@ export default async function DashboardPage() {
                 {myResidence.active ? "Active Member" : "Inactive"}
               </Badge>
               <span className="text-base">
-                Total Paid: ₱
+                Total Paid: PHP{" "}
                 {(myResidence.payments ?? [])
                   .filter((p) => p.status === "Paid")
                   .reduce((sum, p) => sum + (p.amount || 0), 0)
@@ -535,7 +535,7 @@ export default async function DashboardPage() {
 
                         <div className="text-right">
                           <div className="font-mono text-base font-bold text-foreground">
-                            ₱
+                            PHP{" "}
                             {Number(item.amount || 0).toLocaleString("en-PH", {
                               minimumFractionDigits: 2,
                               maximumFractionDigits: 2,

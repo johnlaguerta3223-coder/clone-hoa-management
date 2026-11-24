@@ -245,7 +245,7 @@ export function PaymentForm({
         )}
       </Field>
 
-      {/* Auto-computed Total Due (₱150/month) */}
+      {/* Auto-computed Total Due (PHP 150/month) */}
       <div className="rounded-xl border bg-muted p-3.5">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Monthly Dues Rate</span>

@@ -53,7 +53,8 @@ export function currentBillingYear() {
 }
 
 export function formatCurrency(value: number, currency = "PHP"): string {
-  const validCurrency = currency === "₱" ? "PHP" : currency
+  const trimmed = currency.trim().toUpperCase()
+  const validCurrency = /^[A-Z]{3}$/.test(trimmed) ? trimmed : "PHP"
 
   return new Intl.NumberFormat("en-US", {
     style: "currency",

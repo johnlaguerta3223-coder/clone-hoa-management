@@ -2,6 +2,18 @@ import { resolvePaymentReceiptBreakdown } from "@/lib/payment-months"
 import type { SystemSettings } from "@/lib/system-settings"
 import type { TerminalReceiptData } from "@/components/terminal/terminal-receipt"
 
+function resolvePrintSymbol(rawSymbol?: string): string {
+  const trimmed = (rawSymbol ?? "").trim()
+  if (
+    !trimmed ||
+    !/^[\x20-\x7E]+$/.test(trimmed) ||
+    trimmed.toUpperCase() === "PHP"
+  ) {
+    return "PHP "
+  }
+  return /^[A-Za-z]+$/.test(trimmed) ? `${trimmed} ` : trimmed
+}
+
 function formatReceiptAmount(value: number, symbol: string) {
   return `${symbol}${value.toLocaleString("en-PH", {
     minimumFractionDigits: 2,
@@ -35,7 +47,7 @@ export function buildReceiptText(
 ): string {
   const width = settings?.printer_paper_width === "80mm" ? 42 : 32
   const div = "-".repeat(width)
-  const symbol = settings?.currency_symbol || "PHP "
+  const symbol = resolvePrintSymbol(settings?.currency_symbol)
 
   const padBoth = (text: string) => {
     if (text.length >= width) return text.slice(0, width)
@@ -164,10 +176,7 @@ export function buildEscPosBytes(
 ): Uint8Array {
   const width = settings?.printer_paper_width === "80mm" ? 42 : 32
   const div = "-".repeat(width)
-  const symbol =
-    settings?.currency_symbol === "₱"
-      ? "PHP "
-      : settings?.currency_symbol || "PHP "
+  const symbol = resolvePrintSymbol(settings?.currency_symbol)
 
   const bytes: number[] = []
   const textEncoder = new TextEncoder()

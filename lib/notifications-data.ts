@@ -103,7 +103,7 @@ export async function loadNotifications(
     for (const [payId, pay] of Object.entries(payments)) {
       if (!pay || typeof pay !== "object") continue
       const status = pay.status === "Pending" ? "Pending" : "Paid"
-      const amountStr = `₱${Number(pay.amount ?? 0).toLocaleString()}`
+      const amountStr = `PHP ${Number(pay.amount ?? 0).toLocaleString()}`
       const periodStr = pay.applicable_period
         ? ` (${pay.applicable_period})`
         : ""

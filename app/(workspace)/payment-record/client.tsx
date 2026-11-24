@@ -386,7 +386,7 @@ export function PaymentRecordPageClient({
               Remittance Total Amount
             </p>
             <p className="font-mono text-xl font-black">
-              ₱
+              PHP{" "}
               {totalAmount.toLocaleString("en-PH", {
                 minimumFractionDigits: 2,
               })}
@@ -415,7 +415,7 @@ export function PaymentRecordPageClient({
           </span>
           <div className="text-right">
             <p className="text-2xl font-bold">
-              ₱
+              PHP{" "}
               {totalPaidAmount.toLocaleString("en-PH", {
                 minimumFractionDigits: 2,
               })}
@@ -643,7 +643,7 @@ export function PaymentRecordPageClient({
                   <div>
                     <dt className="text-xs text-muted-foreground">Amount:</dt>
                     <dd className="mt-0.5 text-base font-bold">
-                      ₱
+                      PHP{" "}
                       {selectedPayment.amount.toLocaleString("en-PH", {
                         minimumFractionDigits: 2,
                       })}

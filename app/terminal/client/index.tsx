@@ -66,7 +66,7 @@ export function TerminalClient({
   const [signingOut, setSigningOut] = useState(false)
   const [printMethodUsed, setPrintMethodUsed] = useState("")
 
-  const currencySymbol = systemSettings?.currency_symbol || "₱"
+  const currencySymbol = systemSettings?.currency_symbol || "PHP"
   const systemName = systemSettings?.system_name || "UHVHAI"
   const peso = (value: number) => formatCurrency(value, currencySymbol)
 

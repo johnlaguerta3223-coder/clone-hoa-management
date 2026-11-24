@@ -24,8 +24,11 @@ export type TerminalReceiptData = {
   }
 }
 
-function peso(value: number, symbol = "₱") {
-  return `${symbol}${value.toLocaleString("en-PH", {
+function formatCurrencyLabel(value: number, symbol = "PHP") {
+  const trimmed = symbol.trim()
+  const normalized = trimmed && /^[\x20-\x7E]+$/.test(trimmed) ? trimmed : "PHP"
+  const prefix = /^[A-Za-z]+$/.test(normalized) ? `${normalized} ` : normalized
+  return `${prefix}${value.toLocaleString("en-PH", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
@@ -94,7 +97,7 @@ export function TerminalReceipt({
   const subName = settings?.sub_name || "United Homeowners of Vista Verde"
   const assocName = settings?.association_name || "Executive Village Association Inc."
   const address = settings?.address || "Barangay 173, Caloocan City"
-  const symbol = settings?.currency_symbol || "₱"
+  const symbol = settings?.currency_symbol || "PHP"
 
   return (
     <div
@@ -144,7 +147,7 @@ export function TerminalReceipt({
         {data.months.map((month) => (
           <div key={month} className="flex justify-between">
             <span>{month}</span>
-            <span>{peso(perMonth, symbol)}</span>
+            <span>{formatCurrencyLabel(perMonth, symbol)}</span>
           </div>
         ))}
       </div>
@@ -153,23 +156,26 @@ export function TerminalReceipt({
       <Divider />
       {discount > 0 ? (
         <div className="mb-1 space-y-0.5">
-          <Row label="Subtotal" value={peso(subtotal, symbol)} />
+          <Row label="Subtotal" value={formatCurrencyLabel(subtotal, symbol)} />
           <Row
             label={`Promo (-${promoFreeMonths} mos.)`}
-            value={`-${peso(discount, symbol)}`}
+            value={`-${formatCurrencyLabel(discount, symbol)}`}
           />
         </div>
       ) : null}
       <div className="flex items-center justify-between text-sm font-black text-neutral-900">
         <span>TOTAL PAID</span>
-        <span>{peso(data.amount, symbol)}</span>
+        <span>{formatCurrencyLabel(data.amount, symbol)}</span>
       </div>
       {typeof data.amount_received === "number" ? (
         <div className="mt-1 space-y-0.5">
-          <Row label="Cash Received" value={peso(data.amount_received, symbol)} />
+          <Row
+            label="Cash Received"
+            value={formatCurrencyLabel(data.amount_received, symbol)}
+          />
           <Row
             label="Change"
-            value={peso(
+            value={formatCurrencyLabel(
               typeof data.change === "number"
                 ? data.change
                 : Math.max(0, data.amount_received - data.amount),

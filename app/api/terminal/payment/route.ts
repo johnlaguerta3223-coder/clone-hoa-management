@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
+import {
+  currentBillingMonthLabel,
+  parseCollectorStatusRecord,
+  summarizeResidenceDues,
+  type CollectorStatusRecord,
+} from "@/lib/collector-status"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import {
   BILLING_MONTHS,
@@ -8,7 +14,7 @@ import {
   monthsCoveredByPayment,
   sortMonths,
 } from "@/lib/payment-months"
-import { getCurrentSession } from "@/lib/session"
+import { authenticateCollectorRequest } from "@/lib/terminal-auth"
 
 export const runtime = "nodejs"
 
@@ -30,16 +36,13 @@ const terminalPaymentSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentSession()
-    if (!session || session.role !== 3) {
-      return Response.json(
-        { error: "Only collector accounts can use the payment terminal." },
-        { status: 403 }
-      )
+    const auth = await authenticateCollectorRequest(request, {
+      forbiddenMessage: "Only collector accounts can use the payment terminal.",
+    })
+    if (!auth.ok) {
+      return Response.json({ error: auth.error }, { status: auth.status })
     }
-    if (request.headers.get("origin") !== new URL(request.url).origin) {
-      return Response.json({ error: "Invalid request origin." }, { status: 403 })
-    }
+    const { session } = auth
 
     const parsed = terminalPaymentSchema.safeParse(
       await request.json().catch(() => null)
@@ -158,6 +161,49 @@ export async function POST(request: Request) {
       notes,
     }
 
+    // Auto-update the collector visit status after a successful collection.
+    const billingMonth = currentBillingMonthLabel(new Date(now))
+    const duesAfterPayment = summarizeResidenceDues(
+      [
+        ...Object.values(payments).flatMap((p) =>
+          p && typeof p === "object"
+            ? [
+                {
+                  status: String(p.status ?? ""),
+                  applicable_period: String(p.applicable_period ?? ""),
+                  period_from:
+                    typeof p.period_from === "string" ? p.period_from : undefined,
+                  period_to:
+                    typeof p.period_to === "string" ? p.period_to : undefined,
+                  months: Array.isArray(p.months)
+                    ? (p.months as unknown[]).filter(
+                        (m): m is string => typeof m === "string"
+                      )
+                    : undefined,
+                },
+              ]
+            : []
+        ),
+        { status: "Paid", months },
+      ],
+      billingMonth
+    )
+    const previousStatus = parseCollectorStatusRecord(residence.collector_status)
+    const statusLogId = `cstat_${now}_${randomUUID().slice(0, 6)}`
+    const autoStatus: CollectorStatusRecord = {
+      status: duesAfterPayment.overdue_months.length ? "Partially Paid" : "Paid",
+      notes: `Collected ${reference_no} (${applicable_period})${
+        duesAfterPayment.overdue_months.length
+          ? ` - ${duesAfterPayment.overdue_months.length} overdue month(s) remaining`
+          : ""
+      }`,
+      month: billingMonth,
+      updated_at: now,
+      updated_by_id: session.userId,
+      updated_by_name: collectorName,
+      auto: true,
+    }
+
     await residenceRef.update({
       [`payments/${paymentId}`]: {
         ...snapshot,
@@ -188,6 +234,11 @@ export async function POST(request: Request) {
         actor_name: collectorName,
         actor_id: session.userId,
         created_at: now,
+      },
+      collector_status: autoStatus,
+      [`collector_status_logs/${statusLogId}`]: {
+        ...autoStatus,
+        previous_status: previousStatus?.status ?? "",
       },
       updated_at: now,
       updated_by: session.userId,

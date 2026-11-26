@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "UHVHAI Collector",
+    "slug": "uhvhai-collector",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#72e3ad"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.uhvhai.collector"
+    },
+    "android": {
+      "package": "com.uhvhai.collector",
+      "adaptiveIcon": {
+        "backgroundColor": "#72e3ad"
+      },
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_CONNECT",
+        "BLUETOOTH_SCAN"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 23,
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "058cbbc3-09b7-4c6f-b469-a1cc363504a4"
+      }
+    },
+    "owner": "vergel031"
+  }
+}

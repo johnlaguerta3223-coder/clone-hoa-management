@@ -84,6 +84,17 @@ export async function loadNotifications(
           created_at?: number
         }
       >
+      collector_status_logs?: Record<
+        string,
+        {
+          status?: string
+          notes?: string
+          month?: string
+          updated_at?: number
+          updated_by_name?: string
+          auto?: boolean
+        }
+      >
     }
   >
   for (const [resId, res] of Object.entries(residences)) {
@@ -100,6 +111,24 @@ export async function loadNotifications(
     if (session.role === 4 && !isOwnResidence) continue
 
     const payments = res.payments ?? {}
+    const resLabel = res.name || res.registration_no || resId
+
+    // Collector visit status / notes are sent to Root and Admin.
+    if (session.role === 1 || session.role === 2) {
+      for (const [logId, log] of Object.entries(
+        res.collector_status_logs ?? {}
+      )) {
+        if (!log || typeof log !== "object" || log.auto === true) continue
+        add(
+          `collector-status:${resId}:${logId}`,
+          `Collector Update — ${log.status || "Status"}`,
+          `${resLabel}: ${log.notes || "No notes"} (by ${log.updated_by_name || "Collector"}${log.month ? `, ${log.month}` : ""}).`,
+          Number(log.updated_at ?? 0),
+          canViewCollectorPayments ? "/collector-payments" : "/residence"
+        )
+      }
+    }
+
     for (const [payId, pay] of Object.entries(payments)) {
       if (!pay || typeof pay !== "object") continue
       const status = pay.status === "Pending" ? "Pending" : "Paid"
@@ -107,7 +136,6 @@ export async function loadNotifications(
       const periodStr = pay.applicable_period
         ? ` (${pay.applicable_period})`
         : ""
-      const resLabel = res.name || res.registration_no || resId
 
       if (session.role === 4) {
         add(

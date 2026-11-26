@@ -1,5 +1,6 @@
 import { PageHeading } from "@/components/workspace/page-heading"
 import { CollectorPaymentsClient } from "@/app/(workspace)/collector-payments/client"
+import { currentBillingMonthLabel } from "@/lib/collector-status"
 import { requirePageAccess } from "@/lib/session"
 import { loadResidences } from "@/lib/workspace-data"
 
@@ -15,6 +16,7 @@ export default async function CollectorPaymentsPage() {
 
       <CollectorPaymentsClient
         residences={residences}
+        currentMonth={currentBillingMonthLabel()}
         currentRole={session.role}
         permissions={session.permissions}
       />

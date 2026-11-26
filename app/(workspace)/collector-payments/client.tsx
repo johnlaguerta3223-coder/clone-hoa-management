@@ -40,6 +40,14 @@ import {
 import { formatRemittanceDate } from "@/app/(workspace)/payment-record/client"
 import type { AccessRole, PageActionPermissions } from "@/lib/access-control"
 import {
+  COLLECTOR_STATUS_BADGE_CLASS,
+  effectiveCollectorStatus,
+  summarizeResidenceDues,
+  type CollectorStatus,
+} from "@/lib/collector-status"
+import { formatFullDate } from "@/lib/date-format"
+import { formatMonthsLabel } from "@/lib/payment-months"
+import {
   PERMISSION_ACTION_MONTHS,
   type ResidencePaymentRecord,
   type ResidenceRecord,
@@ -51,6 +59,82 @@ type CollectorResidenceRow = ResidenceRecord & {
   collection_status: CollectorResidenceStatus
   latest_payment: ResidencePaymentRecord | null
   matching_payments: ResidencePaymentRecord[]
+  overdue_months: string[]
+  visit_status: CollectorStatus
+  visit_status_manual: boolean
+}
+
+function CollectorStatusPill({ status }: { status: CollectorStatus }) {
+  return (
+    <Badge
+      variant="outline"
+      className={`gap-1 ${COLLECTOR_STATUS_BADGE_CLASS[status]}`}
+    >
+      {status}
+    </Badge>
+  )
+}
+
+function CollectorStatusHistory({
+  residence,
+  currentMonth,
+}: {
+  residence: ResidenceRecord
+  currentMonth: string
+}) {
+  const dues = summarizeResidenceDues(residence.payments ?? [], currentMonth)
+  const visit = effectiveCollectorStatus(residence.collector_status, dues)
+  const logs = residence.collector_status_logs ?? []
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Collector Status ({currentMonth})
+        </p>
+        <CollectorStatusPill status={visit.status} />
+      </div>
+      {dues.overdue_months.length ? (
+        <p className="text-xs font-medium text-red-700 dark:text-red-300">
+          Overdue {dues.overdue_months.length} month
+          {dues.overdue_months.length === 1 ? "" : "s"}:{" "}
+          {formatMonthsLabel(dues.overdue_months)}
+          {dues.previous_month_unpaid
+            ? ` · previous month (${dues.previous_month}) unpaid`
+            : ""}
+        </p>
+      ) : null}
+      {logs.length ? (
+        <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+          {logs.map((log) => (
+            <div
+              key={log.id}
+              className="rounded-lg border border-border/60 bg-background px-3 py-2 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CollectorStatusPill status={log.status} />
+                <span className="text-[11px] text-muted-foreground">
+                  {formatFullDate(log.updated_at, true)}
+                </span>
+              </div>
+              {log.notes ? (
+                <p className="mt-1 text-foreground">“{log.notes}”</p>
+              ) : null}
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {log.auto ? "Auto (terminal payment)" : "Set"} by{" "}
+                {log.updated_by_name}
+                {log.month ? ` · ${log.month}` : ""}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          No collector status updates yet.
+        </p>
+      )}
+    </div>
+  )
 }
 
 function doesPaymentCoverMonth(
@@ -75,10 +159,12 @@ function doesPaymentCoverMonth(
 
 export function CollectorPaymentsClient({
   residences,
+  currentMonth,
   currentRole,
   permissions,
 }: {
   residences: ResidenceRecord[]
+  currentMonth: string
   currentRole: AccessRole
   permissions: PageActionPermissions
 }) {
@@ -112,14 +198,36 @@ export function CollectorPaymentsClient({
         collection_status = "Pending Approval"
       }
 
+      const dues = summarizeResidenceDues(allPayments, currentMonth)
+      const visit = effectiveCollectorStatus(res.collector_status, dues)
+
       return {
         ...res,
         collection_status,
         latest_payment: matchingPayments[0] ?? allPayments[0] ?? null,
         matching_payments: matchingPayments,
+        overdue_months: dues.overdue_months,
+        visit_status: visit.status,
+        visit_status_manual: visit.manual,
       }
     })
-  }, [residences, periodFilter])
+  }, [residences, periodFilter, currentMonth])
+
+  const overdueRows = useMemo(
+    () => rows.filter((r) => r.overdue_months.length > 0),
+    [rows]
+  )
+  const collectorUpdates = useMemo(
+    () =>
+      residences
+        .flatMap((res) =>
+          (res.collector_status_logs ?? [])
+            .filter((log) => !log.auto)
+            .map((log) => ({ ...log, residence: res }))
+        )
+        .sort((a, b) => b.updated_at - a.updated_at),
+    [residences]
+  )
 
   const unpaidRows = useMemo(
     () => rows.filter((r) => r.collection_status === "Not Paid"),
@@ -227,6 +335,37 @@ export function CollectorPaymentsClient({
             <CheckCircle2 className="size-3" />
             Paid
           </Badge>
+        )
+      },
+    },
+    {
+      id: "visit_status",
+      accessorFn: (row) => row.visit_status,
+      header: "COLLECTOR STATUS",
+      cell: ({ row }) => {
+        const record = row.original
+        const last = record.collector_status
+        return (
+          <div className="flex max-w-56 flex-col gap-1 text-xs">
+            <div className="flex flex-wrap items-center gap-1">
+              <CollectorStatusPill status={record.visit_status} />
+              {record.overdue_months.length ? (
+                <span className="font-semibold text-red-700 dark:text-red-300">
+                  {record.overdue_months.length} mo overdue
+                </span>
+              ) : null}
+            </div>
+            {record.visit_status_manual && last?.notes ? (
+              <span className="line-clamp-2 text-muted-foreground">
+                “{last.notes}”
+              </span>
+            ) : null}
+            {record.visit_status_manual && last ? (
+              <span className="text-[10px] text-muted-foreground opacity-70">
+                {last.updated_by_name} · {formatFullDate(last.updated_at, true)}
+              </span>
+            ) : null}
+          </div>
         )
       },
     },
@@ -442,7 +581,86 @@ export function CollectorPaymentsClient({
               {rows.length}
             </Badge>
           </TabsTrigger>
+          <TabsTrigger value="overdue" className="gap-1.5 text-xs sm:text-sm">
+            Overdue
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {overdueRows.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="updates" className="gap-1.5 text-xs sm:text-sm">
+            Collector Updates
+            <Badge
+              variant="secondary"
+              className="h-5 px-1.5 text-[10px] font-semibold"
+            >
+              {collectorUpdates.length}
+            </Badge>
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="overdue" className="mt-4">
+          <p className="mb-2 text-xs text-muted-foreground">
+            Residences with unpaid dues for months before {currentMonth}.
+          </p>
+          <DataTable
+            columns={columns}
+            data={overdueRows}
+            onRowClick={(row) => {
+              setPaymentModalResidenceId(row.id)
+              setShowCreatePaymentAside(permissions.canAdd)
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="updates" className="mt-4">
+          {collectorUpdates.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-sm text-muted-foreground">
+              No status updates from collectors yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {collectorUpdates.slice(0, 200).map((log) => (
+                <button
+                  key={`${log.residence.id}:${log.id}`}
+                  type="button"
+                  onClick={() => {
+                    setPaymentModalResidenceId(log.residence.id)
+                    setShowCreatePaymentAside(false)
+                  }}
+                  className="flex w-full flex-col gap-1 rounded-xl border border-border/80 bg-background p-3 text-left text-sm transition-colors hover:bg-muted/40"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">
+                        {log.residence.name}
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {log.residence.registration_no}
+                      </span>
+                      <CollectorStatusPill status={log.status} />
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {formatFullDate(log.updated_at, true)}
+                    </span>
+                  </div>
+                  {log.notes ? (
+                    <p className="text-xs text-foreground">“{log.notes}”</p>
+                  ) : null}
+                  <p className="text-[11px] text-muted-foreground">
+                    By {log.updated_by_name}
+                    {log.month ? ` · for ${log.month}` : ""}
+                    {log.previous_status
+                      ? ` · was ${log.previous_status}`
+                      : ""}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </TabsContent>
 
         <TabsContent value="unpaid" className="mt-4">
           <DataTable
@@ -556,6 +774,10 @@ export function CollectorPaymentsClient({
             >
               {/* Payment History */}
               <div className="space-y-3">
+                <CollectorStatusHistory
+                  residence={paymentModalResidence}
+                  currentMonth={currentMonth}
+                />
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     History of Payments (

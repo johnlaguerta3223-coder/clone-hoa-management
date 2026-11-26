@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  AlertTriangle,
   CalendarDays,
   CreditCard,
   Home,
@@ -20,9 +21,11 @@ import { SearchDropdown } from "@/components/ui/search-dropdown"
 import { MonthPicker } from "@/components/terminal/month-picker"
 import {
   BILLING_MONTHS,
+  calculatePaymentPromo,
   formatMonthsLabel,
   type PaymentPromoBreakdown,
 } from "@/lib/payment-months"
+import { CollectorStatusBadge, StatusPanel } from "./status-panel"
 import {
   MONTHLY_DUES_RATE,
   residenceAddress,
@@ -55,6 +58,10 @@ export function PaymentForm({
   formError,
   currencySymbol,
   peso,
+  currentMonth,
+  overdueOnly,
+  overdueCount,
+  onToggleOverdueOnly,
   onOpenStreets,
   onClearStreet,
   onSelectResidence,
@@ -85,6 +92,10 @@ export function PaymentForm({
   formError: string
   currencySymbol: string
   peso: (value: number) => string
+  currentMonth: string
+  overdueOnly: boolean
+  overdueCount: number
+  onToggleOverdueOnly: () => void
   onOpenStreets: () => void
   onClearStreet: () => void
   onSelectResidence: (id: string) => void
@@ -140,31 +151,92 @@ export function PaymentForm({
           value={residenceId}
           options={residenceOptions}
           placeholder={
-            selectedStreet
-              ? `Search resident in ${selectedStreet}…`
-              : "Search resident..."
+            overdueOnly
+              ? "Search overdue resident…"
+              : selectedStreet
+                ? `Search resident in ${selectedStreet}…`
+                : "Search resident..."
           }
           searchPlaceholder="Search residents…"
           onValueChange={onSelectResidence}
           className="[&_button]:h-12 [&_button]:text-sm"
         />
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleOverdueOnly}
+            aria-pressed={overdueOnly}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              overdueOnly
+                ? "border-red-600 bg-red-600 text-white"
+                : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            }`}
+          >
+            <AlertTriangle className="size-3" />
+            Overdue only ({overdueCount})
+          </button>
+          <span className="text-[11px] text-muted-foreground">
+            Unpaid before {currentMonth}
+          </span>
+        </div>
       </Field>
 
       {selectedResidence ? (
         <Card size="sm" className="bg-muted/40">
           <CardContent className="space-y-1.5 text-xs">
-            <span className="mb-4 flex flex-col border-b pb-2">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                {selectedResidence.registration_no}
-              </p>
-              <p className="text-sm font-semibold text-foreground uppercase">
-                {selectedResidence.name}
-              </p>
+            <span className="mb-4 flex items-start justify-between gap-2 border-b pb-2">
+              <span className="flex min-w-0 flex-col">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  {selectedResidence.registration_no}
+                </p>
+                <p className="text-sm font-semibold text-foreground uppercase">
+                  {selectedResidence.name}
+                </p>
+              </span>
+              <CollectorStatusBadge
+                status={selectedResidence.status}
+                className="mt-0.5 shrink-0"
+              />
             </span>
 
             <p className="mb-4 flex items-center gap-1.5 border-b pb-2 text-xs text-muted-foreground">
               {residenceAddress(selectedResidence) || "No address on file"}
             </p>
+
+            {selectedResidence.overdue_months.length ? (
+              <div className="mb-3 space-y-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="size-3.5" />
+                  Overdue: {selectedResidence.overdue_months.length}{" "}
+                  {selectedResidence.overdue_months.length === 1
+                    ? "month"
+                    : "months"}{" "}
+                  ({peso(
+                    calculatePaymentPromo(
+                      selectedResidence.overdue_months,
+                      MONTHLY_DUES_RATE
+                    ).totalDue
+                  )}
+                  )
+                </p>
+                <p className="text-[11px]">
+                  {selectedResidence.previous_month_unpaid
+                    ? `Previous month (${selectedResidence.previous_month}) not paid. `
+                    : ""}
+                  {formatMonthsLabel(selectedResidence.overdue_months)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectManyMonths(selectedResidence.overdue_months, true)
+                  }
+                  className="rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-red-700"
+                >
+                  Select overdue months
+                </button>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-1.5 pt-1">
               <span className="text-xs text-muted-foreground opacity-50">
                 Paid : {selectedResidence.paid_months.length}{" "}
@@ -196,6 +268,14 @@ export function PaymentForm({
           Search and select a resident to view unpaid months.
         </div>
       )}
+
+      {selectedResidence ? (
+        <StatusPanel
+          key={selectedResidence.id}
+          residence={selectedResidence}
+          currentMonth={currentMonth}
+        />
+      ) : null}
 
       {/* Month / year selection */}
       <Field>

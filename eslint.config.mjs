@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "src/dataconnect-generated/**",
     "next-env.d.ts",
+    "collector-app/**",
   ]),
 ])
 

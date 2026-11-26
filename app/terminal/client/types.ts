@@ -1,3 +1,7 @@
+import type {
+  CollectorStatus,
+  CollectorStatusRecord,
+} from "@/lib/collector-status"
 import { BILLING_YEARS } from "@/lib/payment-months"
 
 export const MONTHLY_DUES_RATE = 150
@@ -15,6 +19,15 @@ export type TerminalResidence = {
   active: boolean
   paid_months: string[]
   pending_months: string[]
+  /** Previous billing months that are still unpaid. */
+  overdue_months: string[]
+  previous_month: string
+  previous_month_unpaid: boolean
+  /** Latest status recorded by a collector (may be from an earlier month). */
+  collector_status: CollectorStatusRecord | null
+  /** Status shown for the current month. */
+  status: CollectorStatus
+  status_is_manual: boolean
 }
 
 export type StreetSummary = {

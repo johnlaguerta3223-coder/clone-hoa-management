@@ -226,6 +226,10 @@ export type ResidenceRecord = {
   payments: ResidencePaymentRecord[]
   map_info?: ResidenceMapInfo
   logs: ResidenceLogEntry[]
+  /** Latest visit / collection status set by a collector. */
+  collector_status?: import("@/lib/collector-status").CollectorStatusRecord | null
+  /** History of collector status updates (staff viewers only). */
+  collector_status_logs?: import("@/lib/collector-status").CollectorStatusLog[]
 }
 
 export type AnnouncementRecord = {

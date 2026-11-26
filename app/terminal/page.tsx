@@ -1,7 +1,11 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { TerminalClient, type TerminalResidence } from "./client"
-import { monthsCoveredByPayment, sortMonths } from "@/lib/payment-months"
+import {
+  currentBillingMonthLabel,
+  effectiveCollectorStatus,
+  summarizeResidenceDues,
+} from "@/lib/collector-status"
 import { requireSession } from "@/lib/session"
 import { loadSystemSettings } from "@/lib/system-settings"
 import { loadResidences } from "@/lib/workspace-data"
@@ -20,16 +24,13 @@ export default async function TerminalPage() {
   ])
 
   const residences = residencesRaw.filter((item) => item.is_deleted === 0)
+  const currentMonth = currentBillingMonthLabel()
 
   const terminalResidences: TerminalResidence[] = residences
     .map((res) => {
-      const paid = new Set<string>()
-      const pending = new Set<string>()
-      for (const payment of res.payments ?? []) {
-        const target = payment.status === "Paid" ? paid : pending
-        for (const month of monthsCoveredByPayment(payment)) target.add(month)
-      }
-      for (const month of paid) pending.delete(month)
+      const dues = summarizeResidenceDues(res.payments ?? [], currentMonth)
+      const record = res.collector_status ?? null
+      const effective = effectiveCollectorStatus(record, dues)
 
       return {
         id: res.id,
@@ -42,8 +43,14 @@ export default async function TerminalPage() {
         subdivision: res.subdivision,
         barangay: res.barangay,
         active: res.active,
-        paid_months: sortMonths([...paid]),
-        pending_months: sortMonths([...pending]),
+        paid_months: dues.paid_months,
+        pending_months: dues.pending_months,
+        overdue_months: dues.overdue_months,
+        previous_month: dues.previous_month,
+        previous_month_unpaid: dues.previous_month_unpaid,
+        collector_status: record,
+        status: effective.status,
+        status_is_manual: effective.manual,
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -51,6 +58,7 @@ export default async function TerminalPage() {
   return (
     <TerminalClient
       residences={terminalResidences}
+      currentMonth={currentMonth}
       collectorName={session.name || session.email}
       collectorEmail={session.email}
       systemSettings={settings}

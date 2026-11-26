@@ -1,6 +1,10 @@
 import "server-only"
 import { cache } from "react"
 import { parseAccessRole } from "@/lib/access-control"
+import {
+  parseCollectorStatusLogs,
+  parseCollectorStatusRecord,
+} from "@/lib/collector-status"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import { profileFields, type ProfileInput } from "@/lib/profile"
 import type { AppSession } from "@/lib/session"
@@ -247,7 +251,12 @@ export const loadResidences = cache(
     >
     const accounts = (accountsSnap.val() ?? {}) as Record<string, Account>
     const information = (infoSnap.val() ?? {}) as Record<string, Information>
-
+    // Collector visit statuses/notes are internal: Root, Admin, Collector only.
+    const isStaffViewer =
+      viewerRole === undefined ||
+      viewerRole === 1 ||
+      viewerRole === 2 ||
+      viewerRole === 3
     const resolveUserLabel = (uid?: unknown, explicit?: unknown) => {
       if (typeof explicit === "string" && explicit.trim()) {
         return explicit.trim()
@@ -339,6 +348,16 @@ export const loadResidences = cache(
             payments: parsePayments(raw.payments),
             map_info: parseMapInfo(raw.map_info),
             logs: parsedLogs,
+            ...(isStaffViewer
+              ? {
+                  collector_status: parseCollectorStatusRecord(
+                    raw.collector_status
+                  ),
+                  collector_status_logs: parseCollectorStatusLogs(
+                    raw.collector_status_logs
+                  ),
+                }
+              : {}),
           },
         ]
       })

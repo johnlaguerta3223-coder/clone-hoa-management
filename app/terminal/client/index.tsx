@@ -36,10 +36,12 @@ export type { TerminalResidence } from "./types"
 
 export function TerminalClient({
   residences,
+  currentMonth,
   collectorName,
   systemSettings,
 }: {
   residences: TerminalResidence[]
+  currentMonth: string
   collectorName: string
   collectorEmail: string
   systemSettings?: SystemSettings
@@ -56,6 +58,7 @@ export function TerminalClient({
 
   const [streetSidebarOpen, setStreetSidebarOpen] = useState(false)
   const [selectedStreet, setSelectedStreet] = useState("")
+  const [overdueOnly, setOverdueOnly] = useState(false)
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -111,12 +114,17 @@ export function TerminalClient({
     )
   }, [sortedResidences])
 
+  const overdueCount = useMemo(
+    () => residences.filter((r) => r.overdue_months.length > 0).length,
+    [residences]
+  )
+
   const residencesByStreet = useMemo(() => {
-    const filtered = selectedStreet
-      ? sortedResidences.filter(
-          (r) => normalizeStreet(r.street) === selectedStreet
-        )
-      : sortedResidences
+    const filtered = sortedResidences.filter(
+      (r) =>
+        (!selectedStreet || normalizeStreet(r.street) === selectedStreet) &&
+        (!overdueOnly || r.overdue_months.length > 0)
+    )
 
     const groups = new Map<string, TerminalResidence[]>()
     for (const res of filtered) {
@@ -126,14 +134,14 @@ export function TerminalClient({
       groups.set(street, list)
     }
     return Array.from(groups.entries())
-  }, [sortedResidences, selectedStreet])
+  }, [sortedResidences, selectedStreet, overdueOnly])
 
   const residenceOptions = useMemo(() => {
-    const list = selectedStreet
-      ? sortedResidences.filter(
-          (r) => normalizeStreet(r.street) === selectedStreet
-        )
-      : sortedResidences
+    const list = sortedResidences.filter(
+      (r) =>
+        (!selectedStreet || normalizeStreet(r.street) === selectedStreet) &&
+        (!overdueOnly || r.overdue_months.length > 0)
+    )
 
     return list.map((res) => {
       const unpaidCount =
@@ -149,11 +157,21 @@ export function TerminalClient({
         .join(" ")
       return {
         value: res.id,
-        label: `${res.name} ${unpaidCount <= 0 ? "• fully paid" : ""}`,
+        label: [
+          res.name,
+          unpaidCount <= 0
+            ? "• fully paid"
+            : res.overdue_months.length
+              ? `• overdue ${res.overdue_months.length} mo`
+              : "",
+          res.status_is_manual ? `• ${res.status}` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
         disabled: unpaidCount <= 0,
       }
     })
-  }, [sortedResidences, selectedStreet])
+  }, [sortedResidences, selectedStreet, overdueOnly])
 
   const sortedMonths = useMemo(() => sortMonths(months), [months])
   const promo = useMemo(
@@ -381,6 +399,10 @@ export function TerminalClient({
               formError={formError}
               currencySymbol={currencySymbol}
               peso={peso}
+              currentMonth={currentMonth}
+              overdueOnly={overdueOnly}
+              overdueCount={overdueCount}
+              onToggleOverdueOnly={() => setOverdueOnly((value) => !value)}
               onOpenStreets={() => setStreetSidebarOpen(true)}
               onClearStreet={() => setSelectedStreet("")}
               onSelectResidence={handleSelectResidence}

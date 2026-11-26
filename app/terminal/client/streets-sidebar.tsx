@@ -11,6 +11,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { COLLECTOR_STATUS_BADGE_CLASS } from "@/lib/collector-status"
 import { BILLING_MONTHS } from "@/lib/payment-months"
 import type { StreetSummary, TerminalResidence } from "./types"
 
@@ -143,16 +144,33 @@ export function StreetsSidebar({
                             <p className="truncate text-xs font-semibold text-foreground">
                               {res.name}
                             </p>
+                            {res.status_is_manual ||
+                            res.overdue_months.length ? (
+                              <p className="truncate text-[10px] text-muted-foreground">
+                                {res.status}
+                                {res.overdue_months.length
+                                  ? ` · ${res.overdue_months.length} overdue`
+                                  : ""}
+                              </p>
+                            ) : null}
                             {/* <p className="truncate text-[10px] text-muted-foreground">
                               {res.registration_no}
                               {location ? ` · ${location}` : ""}
                             </p> */}
                           </div>
                           <Badge
-                            variant={isFullyPaid ? "secondary" : "outline"}
-                            className="shrink-0 text-[10px]"
+                            variant="outline"
+                            className={`shrink-0 text-[10px] ${
+                              isFullyPaid
+                                ? ""
+                                : COLLECTOR_STATUS_BADGE_CLASS[res.status]
+                            }`}
                           >
-                            {isFullyPaid ? "Paid" : `${unpaidCount} unpaid`}
+                            {isFullyPaid
+                              ? "Paid"
+                              : res.overdue_months.length
+                                ? "Overdue"
+                                : `${unpaidCount} unpaid`}
                           </Badge>
                         </button>
                       )

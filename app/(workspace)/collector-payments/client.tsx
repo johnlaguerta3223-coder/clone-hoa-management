@@ -8,6 +8,7 @@ import {
   CirclePlus,
   Clock,
   CreditCard,
+  Eye,
   Filter,
   MoreHorizontal,
   Pencil,
@@ -16,6 +17,14 @@ import { type ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/layout/data-table/datatable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { DisplayValue } from "@/components/ui/display-value"
 import { Label } from "@/components/ui/label"
 import {
@@ -28,7 +37,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -40,7 +51,6 @@ import {
 import { formatRemittanceDate } from "@/app/(workspace)/payment-record/client"
 import type { AccessRole, PageActionPermissions } from "@/lib/access-control"
 import {
-  COLLECTOR_STATUS_BADGE_CLASS,
   effectiveCollectorStatus,
   summarizeResidenceDues,
   type CollectorStatus,
@@ -64,15 +74,22 @@ type CollectorResidenceRow = ResidenceRecord & {
   visit_status_manual: boolean
 }
 
+function collectorStatusVariant(
+  status: CollectorStatus
+): "default" | "secondary" | "destructive" {
+  if (status === "Paid") return "default"
+  if (
+    status === "Overdue" ||
+    status === "Refused to Pay" ||
+    status === "Unpaid"
+  ) {
+    return "destructive"
+  }
+  return "secondary"
+}
+
 function CollectorStatusPill({ status }: { status: CollectorStatus }) {
-  return (
-    <Badge
-      variant="outline"
-      className={`gap-1 ${COLLECTOR_STATUS_BADGE_CLASS[status]}`}
-    >
-      {status}
-    </Badge>
-  )
+  return <Badge variant={collectorStatusVariant(status)}>{status}</Badge>
 }
 
 function CollectorStatusHistory({
@@ -252,7 +269,7 @@ export function CollectorPaymentsClient({
       accessorKey: "registration_no",
       header: "DSHUD Reg. No.",
       cell: ({ row }) => (
-        <span className="font-mono text-xs font-semibold text-foreground">
+        <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
         </span>
       ),
@@ -261,7 +278,7 @@ export function CollectorPaymentsClient({
       accessorKey: "last_name",
       header: "SURNAME",
       cell: ({ row }) => (
-        <span className="font-semibold text-foreground">
+        <span className="text-sm font-medium text-foreground">
           <DisplayValue value={row.original.last_name || row.original.name} />
         </span>
       ),
@@ -269,18 +286,26 @@ export function CollectorPaymentsClient({
     {
       accessorKey: "first_name",
       header: "FIRST NAME",
-      cell: ({ row }) => <DisplayValue value={row.original.first_name} />,
+      cell: ({ row }) => (
+        <span className="text-sm">
+          <DisplayValue value={row.original.first_name} />
+        </span>
+      ),
     },
     {
       accessorKey: "street",
       header: "STREET",
-      cell: ({ row }) => <DisplayValue value={row.original.street} />,
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          <DisplayValue value={row.original.street} />
+        </span>
+      ),
     },
     {
       accessorKey: "house_number",
       header: "#",
       cell: ({ row }) => (
-        <span className="font-mono text-xs">
+        <span className="font-mono text-xs text-muted-foreground">
           <DisplayValue value={row.original.house_number} />
         </span>
       ),
@@ -289,7 +314,7 @@ export function CollectorPaymentsClient({
       accessorKey: "blk",
       header: "Blk",
       cell: ({ row }) => (
-        <span className="font-mono text-xs">
+        <span className="font-mono text-xs text-muted-foreground">
           <DisplayValue value={row.original.blk} />
         </span>
       ),
@@ -298,7 +323,7 @@ export function CollectorPaymentsClient({
       accessorKey: "lot",
       header: "Lot",
       cell: ({ row }) => (
-        <span className="font-mono text-xs">
+        <span className="font-mono text-xs text-muted-foreground">
           <DisplayValue value={row.original.lot} />
         </span>
       ),
@@ -310,29 +335,23 @@ export function CollectorPaymentsClient({
         const status = row.original.collection_status
         if (status === "Not Paid") {
           return (
-            <Badge
-              variant="outline"
-              className="gap-1 border-red-200 bg-red-50/70 text-red-700"
-            >
-              <AlertCircle className="size-3" />
+            <Badge variant="destructive">
+              <AlertCircle />
               Not Paid
             </Badge>
           )
         }
         if (status === "Pending Approval") {
           return (
-            <Badge
-              variant="outline"
-              className="gap-1 border-amber-300 bg-amber-50/80 text-amber-800"
-            >
-              <Clock className="size-3" />
+            <Badge variant="secondary">
+              <Clock />
               Pending (Admin Approval)
             </Badge>
           )
         }
         return (
-          <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
-            <CheckCircle2 className="size-3" />
+          <Badge variant="default">
+            <CheckCircle2 />
             Paid
           </Badge>
         )
@@ -398,49 +417,46 @@ export function CollectorPaymentsClient({
     {
       id: "actions",
       header: "Actions",
+      enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => {
         const record = row.original
         return (
-          <div
-            className="flex items-center gap-1.5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {permissions.canAdd ? (
-              <Button
-                type="button"
-                size="xs"
-                variant={
-                  record.collection_status === "Not Paid" ? "default" : "outline"
-                }
-                className="gap-1"
-                onClick={() => {
-                  setPaymentModalResidenceId(record.id)
-                  setShowCreatePaymentAside(true)
-                }}
-              >
-                <CreditCard className="size-3.5" />
-                Payment record
-              </Button>
-            ) : null}
-
+          <div onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-8 w-8 p-0">
-                  <span className="sr-only">Open menu</span>
-                  <MoreHorizontal className="h-4 w-4" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Actions for ${record.registration_no}`}
+                >
+                  <MoreHorizontal className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => {
-                    setPaymentModalResidenceId(record.id)
-                    setShowCreatePaymentAside(permissions.canAdd)
-                  }}
-                >
-                  <CreditCard className="mr-2 size-4" />
-                  Payment record (Pending)
-                </DropdownMenuItem>
+              <DropdownMenuContent align="end" className="w-full">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="text-muted-foreground">
+                    Menu
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setPaymentModalResidenceId(record.id)
+                      setShowCreatePaymentAside(false)
+                    }}
+                  >
+                    <Eye /> View payment history
+                  </DropdownMenuItem>
+                  {permissions.canAdd && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setPaymentModalResidenceId(record.id)
+                        setShowCreatePaymentAside(true)
+                      }}
+                    >
+                      <CreditCard /> Payment record (Pending)
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -452,52 +468,60 @@ export function CollectorPaymentsClient({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium uppercase tracking-wider text-red-700">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
               Unpaid Residences
+            </CardTitle>
+            <CardAction>
+              <AlertCircle className="size-4 text-destructive" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-destructive">
+              {unpaidRows.length}
             </p>
-            <AlertCircle className="size-4 text-red-600" />
-          </div>
-          <p className="mt-1 text-2xl font-bold text-red-700">
-            {unpaidRows.length}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {periodFilter === "all"
-              ? "Residences with no paid dues recorded"
-              : `No paid record for ${periodFilter}`}
-          </p>
-        </div>
+            <CardDescription className="mt-1 text-xs">
+              {periodFilter === "all"
+                ? "Residences with no paid dues recorded"
+                : `No paid record for ${periodFilter}`}
+            </CardDescription>
+          </CardContent>
+        </Card>
 
-        <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium uppercase tracking-wider text-amber-800">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
               Pending Approval
-            </p>
-            <Clock className="size-4 text-amber-600" />
-          </div>
-          <p className="mt-1 text-2xl font-bold text-amber-700">
-            {pendingRows.length}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Collected payments awaiting Admin approval
-          </p>
-        </div>
+            </CardTitle>
+            <CardAction>
+              <Clock className="size-4 text-muted-foreground" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{pendingRows.length}</p>
+            <CardDescription className="mt-1 text-xs">
+              Collected payments awaiting Admin approval
+            </CardDescription>
+          </CardContent>
+        </Card>
 
-        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium uppercase tracking-wider text-emerald-800">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
               Paid Residences
-            </p>
-            <CheckCircle2 className="size-4 text-emerald-600" />
-          </div>
-          <p className="mt-1 text-2xl font-bold text-emerald-700">
-            {paidRows.length}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Verified paid residences
-          </p>
-        </div>
+            </CardTitle>
+            <CardAction>
+              <CheckCircle2 className="size-4 text-primary" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-primary">{paidRows.length}</p>
+            <CardDescription className="mt-1 text-xs">
+              Verified paid residences
+            </CardDescription>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Period Filter Bar */}

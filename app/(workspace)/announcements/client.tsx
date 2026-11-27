@@ -27,7 +27,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -226,7 +228,7 @@ export function AnnouncementsClient({
       accessorKey: "title",
       header: "Title",
       cell: ({ row }) => (
-        <div className="flex items-center gap-2 font-semibold">
+        <div className="flex items-center gap-2 text-sm font-medium">
           <Megaphone className="size-4 shrink-0 text-primary" />
           <span>{row.original.title}</span>
         </div>
@@ -251,6 +253,11 @@ export function AnnouncementsClient({
     {
       accessorKey: "author_name",
       header: "Published by",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.author_name || "System"}
+        </span>
+      ),
     },
     {
       id: "date",
@@ -264,6 +271,18 @@ export function AnnouncementsClient({
               day: "2-digit",
             })
           : "—",
+      cell: ({ row }) => (
+        <span className="text-xs whitespace-nowrap text-muted-foreground">
+          {row.original.created_at
+            ? new Date(row.original.created_at).toLocaleDateString("en-PH", {
+                timeZone: "Asia/Manila",
+                year: "numeric",
+                month: "short",
+                day: "2-digit",
+              })
+            : "—"}
+        </span>
+      ),
     },
     {
       id: "status",
@@ -288,43 +307,55 @@ export function AnnouncementsClient({
               size="icon"
               aria-label={`Actions for ${row.original.title}`}
             >
-              <MoreHorizontal />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {permissions.canView && (
-              <DropdownMenuItem
-                onClick={() => setSelectedId(row.original.id)}
-              >
-                <Eye /> View announcement
-              </DropdownMenuItem>
-            )}
-            {permissions.canEdit && (
-              <DropdownMenuItem
-                onClick={() => setEditingItem(row.original)}
-              >
-                <Pencil /> Edit announcement
-              </DropdownMenuItem>
-            )}
-            {permissions.canEdit && (
-              <DropdownMenuItem
-                disabled={busyId === row.original.id}
-                onClick={() => toggleActive(row.original)}
-              >
-                <Power />
-                {row.original.active ? "Set hidden" : "Set active"}
-              </DropdownMenuItem>
-            )}
-            {permissions.canDelete && (
+          <DropdownMenuContent align="end" className="w-full">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-muted-foreground">
+                Menu
+              </DropdownMenuLabel>
+              {permissions.canView && (
+                <DropdownMenuItem
+                  onClick={() => setSelectedId(row.original.id)}
+                >
+                  <Eye /> View announcement
+                </DropdownMenuItem>
+              )}
+              {permissions.canEdit && (
+                <DropdownMenuItem
+                  onClick={() => setEditingItem(row.original)}
+                >
+                  <Pencil /> Edit announcement
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+            {(permissions.canEdit || permissions.canDelete) && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  disabled={busyId === row.original.id}
-                  onClick={() => deleteAnnouncement(row.original)}
-                >
-                  <Trash2 /> Delete announcement
-                </DropdownMenuItem>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="text-muted-foreground">
+                    Danger zone
+                  </DropdownMenuLabel>
+                  {permissions.canEdit && (
+                    <DropdownMenuItem
+                      disabled={busyId === row.original.id}
+                      onClick={() => toggleActive(row.original)}
+                    >
+                      <Power />
+                      {row.original.active ? "Set hidden" : "Set active"}
+                    </DropdownMenuItem>
+                  )}
+                  {permissions.canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={busyId === row.original.id}
+                      onClick={() => deleteAnnouncement(row.original)}
+                    >
+                      <Trash2 /> Delete announcement
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
               </>
             )}
           </DropdownMenuContent>

@@ -13,7 +13,7 @@ export function PersonDetails({ person }: { person: Person }) {
     { label: "Email", value: person.email },
     {
       label: "Access role",
-      value: `${person.role} · ${ACCESS_ROLES[person.role]}`,
+      value: ACCESS_ROLES[person.role],
     },
     { label: "Status", value: person.active ? "Active" : "Inactive" },
     { label: "Added by", value: person.addedBy || "System" },

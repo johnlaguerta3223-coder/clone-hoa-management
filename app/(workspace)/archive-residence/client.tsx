@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { RecordSheet } from "@/components/workspace/record-sheet"
@@ -72,7 +74,7 @@ export function ArchiveResidenceClient({
       accessorKey: "registration_no",
       header: "DSHUD NCR Registration No.",
       cell: ({ row }) => (
-        <span className="font-semibold text-primary">
+        <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
         </span>
       ),
@@ -80,11 +82,18 @@ export function ArchiveResidenceClient({
     {
       accessorKey: "name",
       header: "Name",
+      cell: ({ row }) => (
+        <span className="text-sm">{row.original.name}</span>
+      ),
     },
     {
       accessorKey: "email",
       header: "Email",
-      cell: ({ row }) => row.original.email || "—",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.email || "—"}
+        </span>
+      ),
     },
     {
       id: "address",
@@ -105,7 +114,11 @@ export function ArchiveResidenceClient({
           row.original.lot ? `Lot ${row.original.lot}` : "",
           row.original.street,
         ].filter(Boolean)
-        return parts.length ? parts.join(", ") : "—"
+        return (
+          <span className="text-xs text-muted-foreground">
+            {parts.length ? parts.join(", ") : "—"}
+          </span>
+        )
       },
     },
     {
@@ -156,28 +169,33 @@ export function ArchiveResidenceClient({
               size="icon"
               aria-label={`Actions for ${row.original.registration_no}`}
             >
-              <MoreHorizontal />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {permissions.canView && (
-              <DropdownMenuItem
-                onClick={() => setSelectedResidenceId(row.original.id)}
-              >
-                <Eye /> View details
-              </DropdownMenuItem>
-            )}
-            {permissions.canEdit && (
-              <DropdownMenuItem
-                disabled={restoringId === row.original.id}
-                onClick={() => restoreResidence(row.original.id)}
-              >
-                <RotateCcw />
-                {restoringId === row.original.id
-                  ? "Restoring…"
-                  : "Restore residence (is_deleted: 0)"}
-              </DropdownMenuItem>
-            )}
+          <DropdownMenuContent align="end" className="w-full">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-muted-foreground">
+                Menu
+              </DropdownMenuLabel>
+              {permissions.canView && (
+                <DropdownMenuItem
+                  onClick={() => setSelectedResidenceId(row.original.id)}
+                >
+                  <Eye /> View details
+                </DropdownMenuItem>
+              )}
+              {permissions.canEdit && (
+                <DropdownMenuItem
+                  disabled={restoringId === row.original.id}
+                  onClick={() => restoreResidence(row.original.id)}
+                >
+                  <RotateCcw />
+                  {restoringId === row.original.id
+                    ? "Restoring…"
+                    : "Restore residence"}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       ),

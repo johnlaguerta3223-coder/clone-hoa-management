@@ -17,6 +17,14 @@ import { type ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/layout/data-table/datatable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { DisplayValue } from "@/components/ui/display-value"
 import { Label } from "@/components/ui/label"
 import {
@@ -29,7 +37,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { RecordSheet } from "@/components/workspace/record-sheet"
@@ -217,7 +227,7 @@ export function PaymentRecordPageClient({
       accessorKey: "paid_at",
       header: "DATE",
       cell: ({ row }) => (
-        <span className="font-mono text-xs whitespace-nowrap">
+        <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
           {formatRemittanceDate(
             row.original.paid_at,
             row.original.created_at
@@ -229,41 +239,57 @@ export function PaymentRecordPageClient({
       accessorKey: "surname",
       header: "SURNAME",
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.surname}</span>
+        <span className="text-sm font-medium">{row.original.surname}</span>
       ),
     },
     {
       accessorKey: "first_name",
       header: "FIRST NAME",
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.first_name}</span>
+        <span className="text-sm">{row.original.first_name}</span>
       ),
     },
     {
       accessorKey: "street",
       header: "STREET",
-      cell: ({ row }) => row.original.street || "—",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.street || "—"}
+        </span>
+      ),
     },
     {
       accessorKey: "house_number",
       header: "#",
-      cell: ({ row }) => row.original.house_number || "—",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.house_number || "—"}
+        </span>
+      ),
     },
     {
       accessorKey: "blk",
       header: "Blk",
-      cell: ({ row }) => row.original.blk || "—",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.blk || "—"}
+        </span>
+      ),
     },
     {
       accessorKey: "lot",
       header: "Lot",
-      cell: ({ row }) => row.original.lot || "—",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.lot || "—"}
+        </span>
+      ),
     },
     {
       accessorKey: "reference_no",
       header: "OR #",
       cell: ({ row }) => (
-        <span className="font-mono text-xs font-semibold text-primary">
+        <span className="font-mono text-xs font-medium text-primary">
           {row.original.reference_no}
         </span>
       ),
@@ -272,7 +298,7 @@ export function PaymentRecordPageClient({
       accessorKey: "amount",
       header: "AMOUNT",
       cell: ({ row }) => (
-        <span className="font-mono font-semibold">
+        <span className="font-mono text-sm font-medium">
           {row.original.amount.toLocaleString("en-PH", {
             minimumFractionDigits: 2,
           })}
@@ -283,7 +309,7 @@ export function PaymentRecordPageClient({
       accessorKey: "applicable_period",
       header: "APPLICABLE PERIOD",
       cell: ({ row }) => (
-        <Badge variant="outline" className="font-medium">
+        <Badge variant="secondary">
           {row.original.applicable_period || "—"}
         </Badge>
       ),
@@ -306,9 +332,9 @@ export function PaymentRecordPageClient({
         `${row.added_by}${row.updated_by ? ` / ${row.updated_by}` : ""}`,
       cell: ({ row }) => (
         <div className="text-xs">
-          <div className="font-medium">{row.original.added_by}</div>
+          <div>{row.original.added_by}</div>
           {row.original.updated_by && (
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-muted-foreground">
               Edited: {row.original.updated_by}
             </div>
           )}
@@ -328,40 +354,45 @@ export function PaymentRecordPageClient({
               size="icon"
               aria-label={`Actions for ${row.original.reference_no}`}
             >
-              <MoreHorizontal />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {permissions.canView && (
-              <DropdownMenuItem
-                onClick={() => setSelectedPaymentId(row.original.id)}
-              >
-                <Eye /> View details
-              </DropdownMenuItem>
-            )}
-            {canEdit && (
-              <DropdownMenuItem
-                onClick={() => setEditingPayment(row.original)}
-              >
-                <Pencil /> Edit payment
-              </DropdownMenuItem>
-            )}
-            {permissions.canView && (
-              <DropdownMenuItem onClick={() => setLogsPayment(row.original)}>
-                <History /> Payment logs ({row.original.logs.length})
-              </DropdownMenuItem>
-            )}
-            {canApprove && row.original.status === "Pending" && (
-              <DropdownMenuItem
-                disabled={approvingId === row.original.id}
-                onClick={() => approvePayment(row.original)}
-              >
-                <CheckCircle2 className="text-emerald-600" />
-                {approvingId === row.original.id
-                  ? "Approving…"
-                  : "Approve payment"}
-              </DropdownMenuItem>
-            )}
+          <DropdownMenuContent align="end" className="w-full">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-muted-foreground">
+                Menu
+              </DropdownMenuLabel>
+              {permissions.canView && (
+                <DropdownMenuItem
+                  onClick={() => setSelectedPaymentId(row.original.id)}
+                >
+                  <Eye /> View details
+                </DropdownMenuItem>
+              )}
+              {canEdit && (
+                <DropdownMenuItem
+                  onClick={() => setEditingPayment(row.original)}
+                >
+                  <Pencil /> Edit payment
+                </DropdownMenuItem>
+              )}
+              {permissions.canView && (
+                <DropdownMenuItem onClick={() => setLogsPayment(row.original)}>
+                  <History /> Payment logs ({row.original.logs.length})
+                </DropdownMenuItem>
+              )}
+              {canApprove && row.original.status === "Pending" && (
+                <DropdownMenuItem
+                  disabled={approvingId === row.original.id}
+                  onClick={() => approvePayment(row.original)}
+                >
+                  <CheckCircle2 className="text-emerald-600" />
+                  {approvingId === row.original.id
+                    ? "Approving…"
+                    : "Approve payment"}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -396,45 +427,62 @@ export function PaymentRecordPageClient({
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex items-center justify-between rounded-xl border bg-card p-5 shadow-sm">
-          <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
-            <CreditCard className="size-6" />
-          </span>
-          <div className="text-right">
-            <p className="text-2xl font-bold">{filteredPayments.length}</p>
-            <p className="text-xs text-muted-foreground">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
               Total Payment Records
-            </p>
-          </div>
-        </div>
+            </CardTitle>
+            <CardAction>
+              <CreditCard className="size-4 text-primary" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{filteredPayments.length}</p>
+            <CardDescription className="mt-1 text-xs">
+              Filtered payment transactions
+            </CardDescription>
+          </CardContent>
+        </Card>
 
-        <div className="flex items-center justify-between rounded-xl border bg-card p-5 shadow-sm">
-          <span className="grid size-12 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600">
-            <CheckCircle2 className="size-6" />
-          </span>
-          <div className="text-right">
-            <p className="text-2xl font-bold">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+              Total Paid Amount
+            </CardTitle>
+            <CardAction>
+              <CheckCircle2 className="size-4 text-primary" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="font-mono text-2xl font-bold text-primary">
               PHP{" "}
               {totalPaidAmount.toLocaleString("en-PH", {
                 minimumFractionDigits: 2,
               })}
             </p>
-            <p className="text-xs text-muted-foreground">Total Paid Amount</p>
-          </div>
-        </div>
+            <CardDescription className="mt-1 text-xs">
+              Verified paid dues collected
+            </CardDescription>
+          </CardContent>
+        </Card>
 
-        <div className="flex items-center justify-between rounded-xl border bg-card p-5 shadow-sm">
-          <span className="grid size-12 place-items-center rounded-xl bg-amber-500/10 text-amber-600">
-            <Clock className="size-6" />
-          </span>
-          <div className="text-right">
-            <p className="text-2xl font-bold">{totalPendingCount}</p>
-            <p className="text-xs text-muted-foreground">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
               Pending Admin Approval
-            </p>
-          </div>
-        </div>
+            </CardTitle>
+            <CardAction>
+              <Clock className="size-4 text-muted-foreground" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{totalPendingCount}</p>
+            <CardDescription className="mt-1 text-xs">
+              Awaiting administrator verification
+            </CardDescription>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Filter Dropdowns & Create Payment Button */}

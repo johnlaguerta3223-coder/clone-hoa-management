@@ -45,7 +45,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -971,20 +973,20 @@ function PaymentHistoryTable({
             ) : (
               residence.payments.map((payment) => (
                 <tr key={payment.id} className="border-b last:border-b-0">
-                  <td className="p-3 font-mono text-xs font-semibold text-primary">
+                  <td className="p-3 font-mono text-xs font-medium text-primary">
                     {payment.reference_no}
                   </td>
-                  <td className="p-3">{payment.description}</td>
-                  <td className="p-3 text-xs font-medium">
+                  <td className="p-3 text-sm">{payment.description}</td>
+                  <td className="p-3 text-xs text-muted-foreground">
                     {payment.applicable_period || "—"}
                   </td>
-                  <td className="p-3 font-semibold">
+                  <td className="p-3 font-mono text-sm font-medium">
                     PHP{" "}
                     {payment.amount.toLocaleString("en-PH", {
                       minimumFractionDigits: 2,
                     })}
                   </td>
-                  <td className="p-3 whitespace-nowrap">
+                  <td className="p-3 text-xs whitespace-nowrap text-muted-foreground">
                     {payment.paid_at || "—"}
                   </td>
                   <td className="p-3">
@@ -1005,54 +1007,57 @@ function PaymentHistoryTable({
                   <td className="p-3 text-xs">
                     <div>
                       <span className="text-muted-foreground">Added: </span>
-                      <span className="font-medium">{payment.added_by}</span>
+                      <span>{payment.added_by}</span>
                     </div>
                     {payment.updated_by && (
-                      <div>
-                        <span className="text-muted-foreground">Edited: </span>
-                        <span className="font-medium">
-                          {payment.updated_by}
-                        </span>
+                      <div className="text-muted-foreground">
+                        Edited: {payment.updated_by}
                       </div>
                     )}
                   </td>
                   <td className="p-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {canEdit && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
                         <Button
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setEditingPayment(payment)}
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Actions for ${payment.reference_no}`}
                         >
-                          <Pencil className="size-3.5" />
-                          Edit
+                          <MoreHorizontal className="size-4" />
                         </Button>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setLogsPayment(payment)}
-                      >
-                        <History className="size-3.5" />
-                        Logs ({payment.logs.length})
-                      </Button>
-                      {canApprove && payment.status === "Pending" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={approvingId === payment.id}
-                          onClick={() => approvePayment(payment.id)}
-                        >
-                          <CheckCircle2 className="size-3.5 text-emerald-600" />
-                          {approvingId === payment.id
-                            ? "Approving…"
-                            : "Approve"}
-                        </Button>
-                      )}
-                    </div>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-full">
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="text-muted-foreground">
+                            Menu
+                          </DropdownMenuLabel>
+                          {canEdit && (
+                            <DropdownMenuItem
+                              onClick={() => setEditingPayment(payment)}
+                            >
+                              <Pencil /> Edit payment
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onClick={() => setLogsPayment(payment)}
+                          >
+                            <History /> Payment logs ({payment.logs.length})
+                          </DropdownMenuItem>
+                          {canApprove && payment.status === "Pending" && (
+                            <DropdownMenuItem
+                              disabled={approvingId === payment.id}
+                              onClick={() => approvePayment(payment.id)}
+                            >
+                              <CheckCircle2 className="text-emerald-600" />
+                              {approvingId === payment.id
+                                ? "Approving…"
+                                : "Approve payment"}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </td>
                 </tr>
               ))
@@ -1332,9 +1337,6 @@ export function ResidenceDetailsView({
           >
             <CreditCard className="size-3.5" />
             <span>Payment Record</span>
-            <Badge variant="secondary" className="ml-1 text-[10px]">
-              {residence.payments.length}
-            </Badge>
           </TabsTrigger>
           <TabsTrigger
             value="residence-map"
@@ -1350,9 +1352,6 @@ export function ResidenceDetailsView({
             >
               <History className="size-3.5" />
               <span>Logs</span>
-              <Badge variant="secondary" className="ml-1 text-[10px]">
-                {residence.logs.length}
-              </Badge>
             </TabsTrigger>
           )}
         </TabsList>
@@ -2359,39 +2358,52 @@ function ResidenceRowActions({
             size="icon"
             aria-label={`Actions for ${residence.registration_no}`}
           >
-            <MoreHorizontal />
+            <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {canView && (
-            <DropdownMenuItem onClick={() => setView(true)}>
-              <Eye /> View details
-            </DropdownMenuItem>
-          )}
-          {(canView || canCreatePayment) && (
-            <DropdownMenuItem onClick={() => setPaymentDialog(true)}>
-              <CreditCard /> Payment record
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <DropdownMenuItem onClick={() => setEdit(true)}>
-              <Pencil /> Edit details
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <DropdownMenuItem disabled={busy} onClick={toggleStatus}>
-              <Power /> {residence.active ? "Set inactive" : "Set active"}
-            </DropdownMenuItem>
-          )}
-          {canDelete && (
+        <DropdownMenuContent align="end" className="w-full">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="text-muted-foreground">
+              Menu
+            </DropdownMenuLabel>
+            {canView && (
+              <DropdownMenuItem onClick={() => setView(true)}>
+                <Eye /> View details
+              </DropdownMenuItem>
+            )}
+            {(canView || canCreatePayment) && (
+              <DropdownMenuItem onClick={() => setPaymentDialog(true)}>
+                <CreditCard /> Payment record
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem onClick={() => setEdit(true)}>
+                <Pencil /> Edit details
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+          {(canEdit || canDelete) && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 /> Delete residence
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-muted-foreground">
+                  Danger zone
+                </DropdownMenuLabel>
+                {canEdit && (
+                  <DropdownMenuItem disabled={busy} onClick={toggleStatus}>
+                    <Power />{" "}
+                    {residence.active ? "Set inactive" : "Set active"}
+                  </DropdownMenuItem>
+                )}
+                {canDelete && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 /> Delete residence
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
             </>
           )}
         </DropdownMenuContent>
@@ -2529,7 +2541,7 @@ export function ResidenceClient({
       accessorKey: "registration_no",
       header: "DSHUD NCR Registration No.",
       cell: ({ row }) => (
-        <span className="font-semibold text-primary">
+        <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
         </span>
       ),
@@ -2537,11 +2549,18 @@ export function ResidenceClient({
     {
       accessorKey: "name",
       header: "Name",
+      cell: ({ row }) => (
+        <span className="text-sm">{row.original.name}</span>
+      ),
     },
     {
       accessorKey: "email",
       header: "Email",
-      cell: ({ row }) => row.original.email || "—",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.email || "—"}
+        </span>
+      ),
     },
     {
       id: "address",
@@ -2562,14 +2581,18 @@ export function ResidenceClient({
           row.original.lot ? `Lot ${row.original.lot}` : "",
           row.original.street,
         ].filter(Boolean)
-        return parts.length ? parts.join(", ") : "—"
+        return (
+          <span className="text-xs text-muted-foreground">
+            {parts.length ? parts.join(", ") : "—"}
+          </span>
+        )
       },
     },
     {
       accessorKey: "ownership",
       header: "Ownership",
       cell: ({ row }) => (
-        <Badge variant="outline">{row.original.ownership}</Badge>
+        <Badge variant="secondary">{row.original.ownership}</Badge>
       ),
     },
     {
@@ -2589,7 +2612,7 @@ export function ResidenceClient({
       accessorKey: "added_by",
       header: "Added by",
       cell: ({ row }) => (
-        <span className="text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {row.original.added_by || "System"}
         </span>
       ),

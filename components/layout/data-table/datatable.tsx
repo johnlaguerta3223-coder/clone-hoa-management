@@ -21,10 +21,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Filter,
   SlidersHorizontal,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -70,6 +72,7 @@ export function DataTable<TData>({
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
   const [globalFilter, setGlobalFilter] = useState("")
+  const [showColumnFilters, setShowColumnFilters] = useState(false)
   // TanStack exposes mutable table APIs; keep this component outside compiler memoization.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -93,6 +96,9 @@ export function DataTable<TData>({
     getPaginationRowModel: getPaginationRowModel(),
   })
   const count = table.getFilteredRowModel().rows.length
+  const hasFilterableColumns = table
+    .getAllLeafColumns()
+    .some((column) => column.getCanFilter())
   const pagination = table.getState().pagination
   const pageSizes = [
     ...new Set([5, 10, 20, 30, 50, 100, pagination.pageSize]),
@@ -121,36 +127,64 @@ export function DataTable<TData>({
             Clear filters
           </Button>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="ml-auto h-9">
-              <SlidersHorizontal /> Columns
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {hasFilterableColumns && (
+            <Button
+              type="button"
+              variant={
+                showColumnFilters || columnFilters.length > 0
+                  ? "secondary"
+                  : "outline"
+              }
+              className="hidden h-9 sm:inline-flex"
+              aria-expanded={showColumnFilters}
+              onClick={() => setShowColumnFilters((prev) => !prev)}
+            >
+              <Filter />
+              <span>Filters</span>
+              {columnFilters.length > 0 && (
+                <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] leading-none font-medium text-primary">
+                  {columnFilters.length}
+                </span>
+              )}
+              <ChevronDown
+                className={`size-3.5 transition-transform duration-200 ${
+                  showColumnFilters ? "rotate-180" : ""
+                }`}
+              />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            {table
-              .getAllLeafColumns()
-              .filter((column) => column.getCanHide())
-              .map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column.id}
-                  checked={column.getIsVisible()}
-                  disabled={
-                    column.getIsVisible() &&
-                    table.getVisibleLeafColumns().length === 1
-                  }
-                  onCheckedChange={(value) =>
-                    column.toggleVisibility(value === true)
-                  }
-                >
-                  {typeof column.columnDef.header === "string"
-                    ? column.columnDef.header
-                    : column.id}
-                </DropdownMenuCheckboxItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {toolbarActions}
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-9">
+                <SlidersHorizontal /> Columns
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              {table
+                .getAllLeafColumns()
+                .filter((column) => column.getCanHide())
+                .map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    checked={column.getIsVisible()}
+                    disabled={
+                      column.getIsVisible() &&
+                      table.getVisibleLeafColumns().length === 1
+                    }
+                    onCheckedChange={(value) =>
+                      column.toggleVisibility(value === true)
+                    }
+                  >
+                    {typeof column.columnDef.header === "string"
+                      ? column.columnDef.header
+                      : column.id}
+                  </DropdownMenuCheckboxItem>
+                ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {toolbarActions}
+        </div>
       </div>
       <div className="grid min-w-0 gap-3 sm:hidden">
         <details className="rounded-md border bg-card p-3">
@@ -170,8 +204,9 @@ export function DataTable<TData>({
                 <div key={header.id} className="grid min-w-0 gap-2">
                   {header.column.getCanSort() && (
                     <Button
-                      variant="outline"
-                      className="h-auto min-h-9 justify-start text-left whitespace-normal"
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs justify-start text-left whitespace-normal"
                       onClick={header.column.getToggleSortingHandler()}
                     >
                       <HeaderIcon label={header.column.columnDef.header} />
@@ -180,11 +215,11 @@ export function DataTable<TData>({
                         header.getContext()
                       )}
                       {header.column.getIsSorted() === "asc" ? (
-                        <ArrowUp aria-label="Ascending" />
+                        <ArrowUp className="size-4" aria-label="Ascending" />
                       ) : header.column.getIsSorted() === "desc" ? (
-                        <ArrowDown aria-label="Descending" />
+                        <ArrowDown className="size-4" aria-label="Descending" />
                       ) : (
-                        <ArrowUpDown aria-label="Not sorted" />
+                        <ArrowUpDown className="size-4" aria-label="Not sorted" />
                       )}
                     </Button>
                   )}
@@ -287,8 +322,9 @@ export function DataTable<TData>({
                       <div className="grid gap-2 py-2">
                         {header.column.getCanSort() ? (
                           <Button
-                            variant="outline"
-                            className="-ml-2 w-fit justify-start"
+                            variant="ghost"
+                            size="sm"
+                            className="-ml-2 w-fit text-xs justify-start"
                             onClick={header.column.getToggleSortingHandler()}
                           >
                             <HeaderIcon
@@ -299,11 +335,11 @@ export function DataTable<TData>({
                               header.getContext()
                             )}
                             {header.column.getIsSorted() === "asc" ? (
-                              <ArrowUp />
+                              <ArrowUp className="size-3.5" />
                             ) : header.column.getIsSorted() === "desc" ? (
-                              <ArrowDown />
+                              <ArrowDown className="size-3.5" />
                             ) : (
-                              <ArrowUpDown />
+                              <ArrowUpDown className="size-3.5" />
                             )}
                           </Button>
                         ) : (
@@ -317,7 +353,7 @@ export function DataTable<TData>({
                             )}
                           </span>
                         )}
-                        {header.column.getCanFilter() && (
+                        {showColumnFilters && header.column.getCanFilter() && (
                           <Input
                             className="h-10 min-w-28 text-xs"
                             aria-label={`Filter ${typeof header.column.columnDef.header === "string" ? header.column.columnDef.header : header.column.id}`}

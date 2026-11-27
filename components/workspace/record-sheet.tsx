@@ -20,7 +20,7 @@ export function RecordSheet({
   children,
   onClose,
   busy = false,
-  fullScreen = false,
+  fullScreen = true,
 }: {
   description: string
   footer?: ReactNode
@@ -55,7 +55,7 @@ export function RecordSheet({
         side="bottom"
         className={
           fullScreen
-            ? "gap-0 overflow-hidden rounded-none p-0 text-sm data-[side=bottom]:h-dvh"
+            ? "inset-0 gap-0 overflow-hidden rounded-none border-0 p-0 text-sm data-[side=bottom]:h-dvh"
             : "gap-0 overflow-hidden p-0 text-sm data-[side=bottom]:max-h-[90dvh]"
         }
       >

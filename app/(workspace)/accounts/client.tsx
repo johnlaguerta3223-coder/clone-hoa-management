@@ -17,12 +17,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs"
+import { SearchDropdown } from "@/components/ui/search-dropdown"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { requestJson } from "@/services/api-client"
 import {
   ACCESS_ROLES,
@@ -34,7 +30,6 @@ import { DataTable } from "@/components/layout/data-table/datatable"
 import { type ColumnDef } from "@tanstack/react-table"
 import { ChangePasswordDialog } from "@/components/workspace/change-password-dialog"
 import { PersonDetails } from "@/components/workspace/person-details"
-import { RecordSheet } from "@/components/workspace/record-sheet"
 import {
   Dialog,
   DialogContent,
@@ -45,7 +40,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -138,39 +135,51 @@ function AccountActions({
             size="icon"
             aria-label={`Actions for ${person.name}`}
           >
-            <MoreHorizontal />
+            <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {canView && (
-            <DropdownMenuItem onClick={() => setView(true)}>
-              <Eye /> View details
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <DropdownMenuItem onClick={() => setEdit(true)}>
-              <Pencil /> Edit details
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <DropdownMenuItem onClick={() => setPassword(true)}>
-              <KeyRound /> Change password
-            </DropdownMenuItem>
-          )}
-          {canEdit && !isSelf && (
-            <DropdownMenuItem disabled={busy} onClick={toggleStatus}>
-              <Power /> {person.active ? "Set inactive" : "Set active"}
-            </DropdownMenuItem>
-          )}
-          {canDelete && (
+        <DropdownMenuContent align="end" className="w-full">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="text-muted-foreground">
+              Menu
+            </DropdownMenuLabel>
+            {canView && (
+              <DropdownMenuItem onClick={() => setView(true)}>
+                <Eye /> View details
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem onClick={() => setEdit(true)}>
+                <Pencil /> Edit details
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem onClick={() => setPassword(true)}>
+                <KeyRound /> Change password
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+          {((canEdit && !isSelf) || canDelete) && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 /> Delete account
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-muted-foreground">
+                  Danger zone
+                </DropdownMenuLabel>
+                {canEdit && !isSelf && (
+                  <DropdownMenuItem disabled={busy} onClick={toggleStatus}>
+                    <Power /> {person.active ? "Set inactive" : "Set active"}
+                  </DropdownMenuItem>
+                )}
+                {canDelete && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 /> Delete account
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
             </>
           )}
         </DropdownMenuContent>
@@ -191,13 +200,17 @@ function AccountActions({
       )}
 
       {view && (
-        <RecordSheet
-          title="Account details"
-          description="Review this account's information and access level."
-          onClose={() => setView(false)}
-        >
-          <PersonDetails person={person} />
-        </RecordSheet>
+        <Dialog open onOpenChange={(open) => !open && setView(false)}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Account details</DialogTitle>
+              <DialogDescription>
+                Review this account&apos;s information and access level.
+              </DialogDescription>
+            </DialogHeader>
+            <PersonDetails person={person} />
+          </DialogContent>
+        </Dialog>
       )}
 
       {password && (
@@ -276,7 +289,16 @@ function EditAccountDialog({
 }) {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [role, setRole] = useState(String(person.role))
   const isSelf = person.id === currentUserId
+  const roleOptions = [
+    ...(currentRole === 1 || person.role === 1
+      ? [{ value: "1", label: ACCESS_ROLES[1] }]
+      : []),
+    { value: "2", label: ACCESS_ROLES[2] },
+    { value: "3", label: ACCESS_ROLES[3] },
+    { value: "4", label: ACCESS_ROLES[4] },
+  ]
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -356,20 +378,17 @@ function EditAccountDialog({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="edit-role">Access role</Label>
-            <select
+            <SearchDropdown
               id="edit-role"
               name="role"
-              defaultValue={String(person.role)}
+              value={role}
+              onValueChange={setRole}
+              options={roleOptions}
+              placeholder="Select access role"
+              searchPlaceholder="Search access role..."
               disabled={busy || isSelf}
-              className="h-10 rounded-md border bg-background px-3 text-sm disabled:opacity-60"
-            >
-              {(currentRole === 1 || person.role === 1) && (
-                <option value="1">1 · Root / Developer</option>
-              )}
-              <option value="2">2 · Admin</option>
-              <option value="3">3 · Collector</option>
-              <option value="4">4 · Residence</option>
-            </select>
+              required
+            />
             {isSelf && (
               <input type="hidden" name="role" value={String(person.role)} />
             )}
@@ -384,9 +403,7 @@ function EditAccountDialog({
             >
               Cancel
             </Button>
-            <Button disabled={busy}>
-              {busy ? "Saving…" : "Save changes"}
-            </Button>
+            <Button disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button>
           </div>
         </form>
       </DialogContent>
@@ -413,6 +430,7 @@ export function AccountsClient({
   const [error, setError] = useState("")
   const [showCreatePassword, setShowCreatePassword] = useState(false)
   const [showCreateConfirm, setShowCreateConfirm] = useState(false)
+  const [createRole, setCreateRole] = useState("3")
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null)
   const selectedPerson =
     people.find((person) => person.id === selectedPersonId) ?? null
@@ -433,16 +451,25 @@ export function AccountsClient({
       cell: ({ row }) => (
         <div className="flex items-center gap-3">
           <Avatar name={row.original.name} />
-          <span>{row.original.name}</span>
+          <span className="grid">
+            <span className="text-sm">{row.original.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {row.original.email}
+            </span>
+          </span>
         </div>
       ),
     },
     {
       accessorKey: "username",
       header: "Username",
-      cell: ({ row }) => row.original.username || "—",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.username || "No username."}
+        </span>
+      ),
     },
-    { accessorKey: "email", header: "Email" },
+    // { accessorKey: "email", header: "Email" },
     {
       id: "role",
       header: "Access role",
@@ -454,7 +481,7 @@ export function AccountsClient({
       header: "Added by",
       accessorFn: (person) => person.addedBy || "System",
       cell: ({ row }) => (
-        <span className="text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {row.original.addedBy || "System"}
         </span>
       ),
@@ -491,6 +518,13 @@ export function AccountsClient({
     (currentRole === 1 || activeTab !== "role-1")
       ? activeTab.replace("role-", "")
       : "3"
+
+  const createRoleOptions = [
+    ...(currentRole === 1 ? [{ value: "1", label: ACCESS_ROLES[1] }] : []),
+    { value: "2", label: ACCESS_ROLES[2] },
+    { value: "3", label: ACCESS_ROLES[3] },
+    { value: "4", label: ACCESS_ROLES[4] },
+  ]
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -540,14 +574,11 @@ export function AccountsClient({
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-fit">
-            <TabsTrigger
-              value="all"
-              className="px-3 py-1.5 text-xs sm:text-sm"
-            >
+            <TabsTrigger value="all" className="px-3 py-1.5 text-xs sm:text-sm">
               <span>All Accounts</span>
-              <Badge variant="secondary" className="ml-1 text-[10px]">
+              {/* <Badge variant="secondary" className="ml-1 text-[10px]">
                 {people.length}
-              </Badge>
+              </Badge> */}
             </TabsTrigger>
             {ROLE_TABS.map((role) => {
               const count = people.filter((p) => p.role === role).length
@@ -557,12 +588,10 @@ export function AccountsClient({
                   value={`role-${role}`}
                   className="px-3 py-1.5 text-xs sm:text-sm"
                 >
-                  <span>
-                    {role} · {ACCESS_ROLES[role]}
-                  </span>
-                  <Badge variant="secondary" className="ml-1 text-[10px]">
+                  <span>{ACCESS_ROLES[role]}</span>
+                  {/* <Badge variant="secondary" className="ml-1 text-[10px]">
                     {count}
-                  </Badge>
+                  </Badge> */}
                 </TabsTrigger>
               )
             })}
@@ -574,10 +603,11 @@ export function AccountsClient({
                 setError("")
                 setShowCreatePassword(false)
                 setShowCreateConfirm(false)
+                setCreateRole(defaultCreateRole)
                 setOpen(true)
               }}
             >
-              <CirclePlus /> Create account
+              <CirclePlus /> account
             </Button>
           )}
         </div>
@@ -612,13 +642,20 @@ export function AccountsClient({
       </Tabs>
 
       {selectedPerson && permissions.canView && (
-        <RecordSheet
-          title="Account details"
-          description="Review this account's information and access level."
-          onClose={() => setSelectedPersonId(null)}
+        <Dialog
+          open
+          onOpenChange={(open) => !open && setSelectedPersonId(null)}
         >
-          <PersonDetails person={selectedPerson} />
-        </RecordSheet>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Account details</DialogTitle>
+              <DialogDescription>
+                Review this account&apos;s information and access level.
+              </DialogDescription>
+            </DialogHeader>
+            <PersonDetails person={selectedPerson} />
+          </DialogContent>
+        </Dialog>
       )}
 
       {open && permissions.canAdd && (
@@ -668,20 +705,17 @@ export function AccountsClient({
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="create-role">Access role</Label>
-                <select
+                <SearchDropdown
                   id="create-role"
                   name="role"
-                  defaultValue={defaultCreateRole}
+                  value={createRole}
+                  onValueChange={setCreateRole}
+                  options={createRoleOptions}
+                  placeholder="Select access role"
+                  searchPlaceholder="Search access role..."
                   disabled={busy}
-                  className="h-10 rounded-md border bg-background px-3 text-sm"
-                >
-                  {currentRole === 1 && (
-                    <option value="1">1 · Root / Developer</option>
-                  )}
-                  <option value="2">2 · Admin</option>
-                  <option value="3">3 · Collector</option>
-                  <option value="4">4 · Residence</option>
-                </select>
+                  required
+                />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="create-password">Password</Label>

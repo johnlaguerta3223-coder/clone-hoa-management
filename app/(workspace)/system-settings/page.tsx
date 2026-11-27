@@ -8,7 +8,7 @@ export default async function SystemSettingsPage() {
   const settings = await loadSystemSettings()
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+    <div className="flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 sm:p-6">
       <PageHeading module="system-settings" />
       <SystemSettingsClient
         initialSettings={settings}

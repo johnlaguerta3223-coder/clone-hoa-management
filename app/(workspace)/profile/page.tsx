@@ -7,7 +7,7 @@ export default async function Page() {
   const session = await requirePageAccess("profile")
   const profile = await loadProfile(session.userId)
   return (
-    <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+    <div className="flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 sm:p-6">
       <PageHeading module="profile" />
       <PageClient
         userId={session.userId}

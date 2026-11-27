@@ -27,6 +27,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withIposPrinter",
       [
         "expo-build-properties",
         {

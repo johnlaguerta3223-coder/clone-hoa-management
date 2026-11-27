@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from "react-native"
 import * as Print from "expo-print"
 import { formatManilaDateShort, formatManilaTime } from "../lib/date-format"
 import { resolvePaymentReceiptBreakdown } from "../lib/payment-months"
@@ -407,10 +408,63 @@ function tryLocalPrintSocket(bytes: Uint8Array): Promise<boolean> {
   })
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  const chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  let out = ""
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0
+    const triple = (a << 16) | (b << 8) | c
+    out += chars[(triple >> 18) & 63]
+    out += chars[(triple >> 12) & 63]
+    out += i + 1 < bytes.length ? chars[(triple >> 6) & 63] : "="
+    out += i + 2 < bytes.length ? chars[triple & 63] : "="
+  }
+  return out
+}
+
+type NativePrintResult = {
+  success: boolean
+  method?: string
+  printerName?: string
+  error?: string
+}
+
+async function tryNativeDirectPrint(
+  bytes: Uint8Array,
+  settings?: SystemSettings
+): Promise<NativePrintResult | null> {
+  if (Platform.OS !== "android") return null
+  const mod = NativeModules.IposPrinterModule as
+    | {
+        printEscPos?: (
+          base64Bytes: string,
+          printerType: string,
+          printerTarget: string
+        ) => Promise<NativePrintResult>
+      }
+    | undefined
+  if (!mod?.printEscPos) return null
+
+  try {
+    const base64 = bytesToBase64(bytes)
+    return await mod.printEscPos(
+      base64,
+      settings?.printer_type || "escpos_bluetooth",
+      settings?.printer_target || ""
+    )
+  } catch {
+    return null
+  }
+}
+
 /**
- * Direct thermal print pipeline for React Native (Android Q5PRO / IposPrinter / Print Spooler):
- * 1. Local Android IposPrinter / RawBT WebSocket daemon (ESC/POS bytes)
- * 2. Native OS Print Spooler via expo-print (58mm / 80mm HTML receipt)
+ * Direct thermal print pipeline for React Native (Android Q5PRO / IposPrinter / Bluetooth / Network):
+ * 1. Native Android Bluetooth Classic SPP (InnerPrinter / IposPrinter / POS-58) & TCP 9100 (zero dialog)
+ * 2. Local Android IposPrinter / RawBT WebSocket daemon (ESC/POS bytes)
+ * 3. Native OS Print Spooler via expo-print (58mm / 80mm HTML receipt)
  */
 export async function directPrintTerminal(
   data: TerminalReceiptData,
@@ -422,6 +476,17 @@ export async function directPrintTerminal(
 }> {
   const bytes = buildEscPosBytes(data, settings)
 
+  // 1. Native Android direct ESC/POS print (Bluetooth Classic SPP / Network TCP 9100)
+  const nativeRes = await tryNativeDirectPrint(bytes, settings)
+  if (nativeRes?.success) {
+    return {
+      success: true,
+      method: nativeRes.method || "IposPrinter Direct",
+      printerName: nativeRes.printerName || "IposPrinter",
+    }
+  }
+
+  // 2. Local Android IposPrinter / RawBT WebSocket daemon
   const wsOk = await tryLocalPrintSocket(bytes)
   if (wsOk) {
     return {
@@ -431,6 +496,7 @@ export async function directPrintTerminal(
     }
   }
 
+  // 3. Android Print Spooler fallback
   try {
     const html = buildReceiptHtml(data, settings)
     await Print.printAsync({ html })

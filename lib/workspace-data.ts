@@ -23,6 +23,7 @@ import type {
 
 type Account = {
   access_role?: unknown
+  assigned_streets?: unknown
   email?: string
   username?: string
   active?: boolean
@@ -180,6 +181,24 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
                 )
               : undefined,
           source: typeof item.source === "string" ? item.source : undefined,
+          payment_channel:
+            item.payment_channel === "Collector Terminal (Cash)" ||
+            item.payment_channel === "Office Walk-in (Cash)" ||
+            item.payment_channel === "Bank Deposit (Verification)"
+              ? item.payment_channel
+              : item.source === "terminal"
+                ? "Collector Terminal (Cash)"
+                : "Office Walk-in (Cash)",
+          paid_by:
+            item.paid_by === "Owner" ||
+            item.paid_by === "Tenant" ||
+            item.paid_by === "Representative"
+              ? item.paid_by
+              : "Owner",
+          payer_name:
+            typeof item.payer_name === "string" && item.payer_name.trim()
+              ? item.payer_name.trim()
+              : undefined,
           amount: Number(item.amount ?? 0) || 0,
           status: item.status === "Pending" ? "Pending" : "Paid",
           paid_at: String(item.paid_at ?? "").trim(),
@@ -251,12 +270,13 @@ export const loadResidences = cache(
     >
     const accounts = (accountsSnap.val() ?? {}) as Record<string, Account>
     const information = (infoSnap.val() ?? {}) as Record<string, Information>
-    // Collector visit statuses/notes are internal: Root, Admin, Collector only.
+    // Collector visit statuses/notes are internal: Root, Super Admin, Admin, Collector only.
     const isStaffViewer =
       viewerRole === undefined ||
       viewerRole === 1 ||
       viewerRole === 2 ||
-      viewerRole === 3
+      viewerRole === 3 ||
+      viewerRole === 4
     const resolveUserLabel = (uid?: unknown, explicit?: unknown) => {
       if (typeof explicit === "string" && explicit.trim()) {
         return explicit.trim()
@@ -327,6 +347,28 @@ export const loadResidences = cache(
             suffix_name,
             no_of_residents: Math.max(0, Number(raw.no_of_residents ?? 0) || 0),
             ...ownershipInfo,
+            property_type: (raw.property_type === "Apartment" ||
+            raw.property_type === "Commercial" ||
+            raw.property_type === "Church"
+              ? raw.property_type
+              : "Residential") as
+              | "Residential"
+              | "Apartment"
+              | "Commercial"
+              | "Church",
+            sticker_number:
+              typeof raw.sticker_number === "string"
+                ? raw.sticker_number.trim()
+                : "",
+            sticker_issued_at:
+              typeof raw.sticker_issued_at === "string"
+                ? raw.sticker_issued_at.trim()
+                : "",
+            dues_exempt: raw.dues_exempt === true,
+            dues_exempt_reason:
+              typeof raw.dues_exempt_reason === "string"
+                ? raw.dues_exempt_reason.trim()
+                : "",
             two_wheels: Math.max(0, Number(raw.two_wheels ?? 0) || 0),
             four_wheels: Math.max(0, Number(raw.four_wheels ?? 0) || 0),
             eight_wheels: Math.max(0, Number(raw.eight_wheels ?? 0) || 0),
@@ -408,6 +450,11 @@ export const loadPeople = cache(async (): Promise<Person[]> => {
         {
           id,
           role,
+          assigned_streets: Array.isArray(account.assigned_streets)
+            ? account.assigned_streets.filter(
+                (s): s is string => typeof s === "string" && s.trim().length > 0
+              )
+            : [],
           name:
             typeof info.full_name === "string" && info.full_name
               ? info.full_name

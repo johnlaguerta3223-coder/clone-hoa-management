@@ -17,7 +17,7 @@ export const MODULES = {
     permission: "residence",
     group: "Workspace",
     description:
-      "Manage DSHUD NCR residence registrations, homeowners, ownership, and vehicles.",
+      "Manage DHSUD-NCR residence registrations, homeowners, ownership, gate stickers, and standing.",
   },
   "payment-record": {
     title: "Payment Record",
@@ -32,6 +32,13 @@ export const MODULES = {
     group: "Workspace",
     description:
       "View residences who have not paid yet and record pending payments for admin approval.",
+  },
+  expenses: {
+    title: "Operating Expenses",
+    permission: "expenses",
+    group: "Workspace",
+    description:
+      "Log and manage monthly HOA operating expenses for homeowner transparency.",
   },
   announcements: {
     title: "Announcements",
@@ -95,6 +102,7 @@ export type Person = {
   email: string
   username?: string
   role: AccessRole
+  assigned_streets?: string[]
   active: boolean
   is_deleted: 0 | 1
   addedBy?: string
@@ -160,6 +168,9 @@ export type ResidencePaymentRecord = {
   period_to?: string
   months?: string[]
   source?: string
+  payment_channel?: import("@/lib/hoa-masterlist").PaymentChannel
+  paid_by?: import("@/lib/hoa-masterlist").PayerType
+  payer_name?: string
   amount: number
   status: "Paid" | "Pending"
   paid_at: string
@@ -209,6 +220,11 @@ export type ResidenceRecord = {
   suffix_name: string
   no_of_residents: number
   ownership: OwnershipType
+  property_type?: import("@/lib/hoa-masterlist").PropertyType
+  sticker_number?: string
+  sticker_issued_at?: string
+  dues_exempt?: boolean
+  dues_exempt_reason?: string
   owner: boolean
   non_occupant: boolean
   tenant: boolean
@@ -257,6 +273,7 @@ export const PERMISSION_LABELS: Record<PagePermission, string> = {
   residence: "Residence",
   paymentRecord: "Payment Record",
   collectorPayments: "Collector Payment List",
+  expenses: "Operating Expenses",
   announcements: "Announcements",
   archiveResidence: "Archive Residence",
   termsAndConditions: "Manage Terms and Conditions",

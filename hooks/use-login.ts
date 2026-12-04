@@ -23,7 +23,7 @@ export function useLogin() {
       const { access_role } = await signInStudent(email, password, {
         blockCollectorOnDesktop: true,
       })
-      router.replace(access_role === 3 ? "/terminal" : "/dashboard")
+      router.replace(access_role === 4 ? "/terminal" : "/dashboard")
       router.refresh()
     } catch (signInError) {
       setError(

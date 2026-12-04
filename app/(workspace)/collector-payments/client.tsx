@@ -267,7 +267,7 @@ export function CollectorPaymentsClient({
   const columns: ColumnDef<CollectorResidenceRow>[] = [
     {
       accessorKey: "registration_no",
-      header: "DSHUD Reg. No.",
+      header: "DHSUD-NCR Reg. No.",
       cell: ({ row }) => (
         <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
@@ -756,7 +756,7 @@ export function CollectorPaymentsClient({
                   Payment Record — {paymentModalResidence?.name}
                 </DialogTitle>
                 <DialogDescription>
-                  DSHUD Reg. No. {paymentModalResidence?.registration_no} •{" "}
+                  DHSUD-NCR Reg. No. {paymentModalResidence?.registration_no} •{" "}
                   {[
                     paymentModalResidence?.house_number
                       ? `#${paymentModalResidence.house_number}`

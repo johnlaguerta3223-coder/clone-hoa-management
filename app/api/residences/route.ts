@@ -9,12 +9,24 @@ import type { OwnershipType } from "@/lib/workspace"
 export const runtime = "nodejs"
 
 const ownershipEnum = z.enum(["Owner", "Non-Occupant", "Tenant"])
+const propertyTypeEnum = z.enum([
+  "Residential",
+  "Apartment",
+  "Commercial",
+  "Church",
+])
+const paymentChannelEnum = z.enum([
+  "Collector Terminal (Cash)",
+  "Office Walk-in (Cash)",
+  "Bank Deposit (Verification)",
+])
+const payerTypeEnum = z.enum(["Owner", "Tenant", "Representative"])
 
 const residenceInputSchema = z.object({
   registration_no: z
     .string()
     .trim()
-    .min(1, "DSHUD NCR Registration No. is required.")
+    .min(1, "DHSUD-NCR Registration No. is required.")
     .max(120),
   name: z.string().trim().max(180).optional().default(""),
   contact: z.string().trim().max(60).optional().default(""),
@@ -31,7 +43,7 @@ const residenceInputSchema = z.object({
     .trim()
     .max(180)
     .optional()
-    .default("Barangay 173 NCR-Caloocan City"),
+    .default("Brgy. Congress 173, North Caloocan"),
   street: z.string().trim().max(120).optional().default(""),
   house_number: z.string().trim().max(60).optional().default(""),
   blk: z.string().trim().max(60).optional().default(""),
@@ -42,6 +54,11 @@ const residenceInputSchema = z.object({
   suffix_name: z.string().trim().max(40).optional().default(""),
   no_of_residents: z.coerce.number().int().min(0).max(1000).default(1),
   ownership: ownershipEnum.default("Owner"),
+  property_type: propertyTypeEnum.optional().default("Residential"),
+  sticker_number: z.string().trim().max(60).optional().default(""),
+  sticker_issued_at: z.string().trim().max(40).optional().default(""),
+  dues_exempt: z.boolean().optional().default(false),
+  dues_exempt_reason: z.string().trim().max(180).optional().default(""),
   two_wheels: z.coerce.number().int().min(0).max(1000).default(0),
   four_wheels: z.coerce.number().int().min(0).max(1000).default(0),
   eight_wheels: z.coerce.number().int().min(0).max(1000).default(0),
@@ -59,6 +76,11 @@ const paymentInputSchema = z.object({
     .max(120),
   period_from: z.string().trim().max(60).optional().default(""),
   period_to: z.string().trim().max(60).optional().default(""),
+  payment_channel: paymentChannelEnum
+    .optional()
+    .default("Office Walk-in (Cash)"),
+  paid_by: payerTypeEnum.optional().default("Owner"),
+  payer_name: z.string().trim().max(120).optional().default(""),
   amount: z.coerce.number().positive("Amount must be greater than 0."),
   status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
   paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
@@ -77,6 +99,11 @@ const editPaymentSchema = z.object({
     .max(120),
   period_from: z.string().trim().max(60).optional().default(""),
   period_to: z.string().trim().max(60).optional().default(""),
+  payment_channel: paymentChannelEnum
+    .optional()
+    .default("Office Walk-in (Cash)"),
+  paid_by: payerTypeEnum.optional().default("Owner"),
+  payer_name: z.string().trim().max(120).optional().default(""),
   amount: z.coerce.number().positive("Amount must be greater than 0."),
   status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
   paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
@@ -157,6 +184,11 @@ function buildResidencePayload(
     suffix_name: input.suffix_name.trim(),
     no_of_residents: input.no_of_residents,
     ownership,
+    property_type: input.property_type,
+    sticker_number: input.sticker_number.trim(),
+    sticker_issued_at: input.sticker_issued_at.trim(),
+    dues_exempt: input.dues_exempt,
+    dues_exempt_reason: input.dues_exempt_reason.trim(),
     owner: ownership === "Owner",
     non_occupant: ownership === "Non-Occupant",
     tenant: ownership === "Tenant",
@@ -248,7 +280,7 @@ export async function POST(request: Request) {
           session,
           now,
           existingAll[key] ? "Imported Update" : "Imported Residence",
-          `Imported record for DSHUD NCR Registration No. ${item.registration_no.trim()}.`,
+          `Imported record for DHSUD-NCR Registration No. ${item.registration_no.trim()}.`,
           existingAll[key]
         )
       }
@@ -264,7 +296,7 @@ export async function POST(request: Request) {
     const key = normalizeRegistrationKey(input.registration_no)
     if (!key) {
       return Response.json(
-        { error: "Enter a valid DSHUD NCR Registration No." },
+        { error: "Enter a valid DHSUD-NCR Registration No." },
         { status: 400 }
       )
     }
@@ -280,7 +312,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "A residence with that DSHUD NCR Registration No. already exists.",
+            "A residence with that DHSUD-NCR Registration No. already exists.",
         },
         { status: 409 }
       )
@@ -405,13 +437,13 @@ export async function PATCH(request: Request) {
       const effectiveStatus: "Paid" | "Pending" =
         session.role === 1
           ? payment.status
-          : session.role === 2
+          : session.role <= 3
             ? "Paid"
             : "Pending"
 
       const collectorNote = "For approval by Admin"
       const effectiveNotes =
-        session.role === 3
+        session.role === 4
           ? payment.notes
             ? `${payment.notes} (${collectorNote})`
             : collectorNote
@@ -433,6 +465,9 @@ export async function PATCH(request: Request) {
           ...initialData,
           period_from: payment.period_from,
           period_to: payment.period_to,
+          payment_channel: payment.payment_channel,
+          paid_by: payment.paid_by,
+          payer_name: payment.payer_name,
           added_by: actorName,
           created_at: now,
           logs: {
@@ -490,7 +525,7 @@ export async function PATCH(request: Request) {
       }
 
       const effectiveStatus: "Paid" | "Pending" =
-        session.role === 3 ? "Pending" : editInput.status
+        session.role === 4 ? "Pending" : editInput.status
       const newData = {
         reference_no: refNo,
         description: editInput.description,
@@ -508,6 +543,10 @@ export async function PATCH(request: Request) {
           newData.applicable_period,
         [`payments/${editInput.payment_id}/period_from`]: editInput.period_from,
         [`payments/${editInput.payment_id}/period_to`]: editInput.period_to,
+        [`payments/${editInput.payment_id}/payment_channel`]:
+          editInput.payment_channel,
+        [`payments/${editInput.payment_id}/paid_by`]: editInput.paid_by,
+        [`payments/${editInput.payment_id}/payer_name`]: editInput.payer_name,
         [`payments/${editInput.payment_id}/amount`]: newData.amount,
         [`payments/${editInput.payment_id}/paid_at`]: newData.paid_at,
         [`payments/${editInput.payment_id}/status`]: newData.status,
@@ -535,11 +574,14 @@ export async function PATCH(request: Request) {
       return Response.json({ success: true })
     }
 
-    // Approve Pending Payment Record (Root or Admin)
+    // Approve Pending Payment Record (Root, Super Admin, or Admin)
     if (body.action === "approve_payment") {
-      if (session.role > 2) {
+      if (session.role > 3) {
         return Response.json(
-          { error: "Only Admin or Root can approve pending payments." },
+          {
+            error:
+              "Only Root, Super Admin, or Admin can approve pending payments.",
+          },
           { status: 403 }
         )
       }
@@ -657,7 +699,7 @@ export async function PATCH(request: Request) {
     const nextKey = normalizeRegistrationKey(input.registration_no)
     if (!nextKey) {
       return Response.json(
-        { error: "Enter a valid DSHUD NCR Registration No." },
+        { error: "Enter a valid DHSUD-NCR Registration No." },
         { status: 400 }
       )
     }
@@ -674,7 +716,7 @@ export async function PATCH(request: Request) {
       return Response.json(
         {
           error:
-            "Another residence already uses that DSHUD NCR Registration No.",
+            "Another residence already uses that DHSUD-NCR Registration No.",
         },
         { status: 409 }
       )

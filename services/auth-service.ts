@@ -40,7 +40,7 @@ export async function signInStudent(
     // Collector accounts are restricted to the mobile transaction terminal.
     if (
       options.blockCollectorOnDesktop &&
-      session.access_role === 3 &&
+      session.access_role === 4 &&
       typeof window !== "undefined" &&
       window.matchMedia("(min-width: 640px)").matches
     ) {

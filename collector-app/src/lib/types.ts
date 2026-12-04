@@ -40,6 +40,7 @@ export type TerminalResidence = {
   lot: string
   subdivision: string
   barangay: string
+  ownership?: string
   active: boolean
   paid_months: string[]
   pending_months: string[]
@@ -77,12 +78,17 @@ export type TerminalReceiptData = {
   paid_at: string
   created_at: number
   status: "Paid"
+  channel?: string
+  standing?: string
+  good_standing?: boolean
   collector_name: string
   notes: string
   residence: {
     name: string
     registration_no: string
     address: string
+    stub_address?: string
+    ownership?: string
   }
 }
 
@@ -107,6 +113,32 @@ export function residenceAddress(res: TerminalResidence): string {
   ]
     .filter(Boolean)
     .join(", ")
+}
+
+export function compactResidenceAddress(res: TerminalResidence): string {
+  const houseStreet = [
+    res.house_number ? `#${res.house_number}` : "",
+    res.street,
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const blkLot = [
+    res.blk ? `B${res.blk}` : "",
+    res.lot ? `L${res.lot}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  return [houseStreet, blkLot].filter(Boolean).join(", ")
+}
+
+export function stubResidenceAddress(res: TerminalResidence): string {
+  const blkLot = [
+    res.blk ? `B${res.blk}` : "",
+    res.lot ? `L${res.lot}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  return [blkLot, res.street].filter(Boolean).join(" ") || compactResidenceAddress(res)
 }
 
 export function currentBillingYear(): string {

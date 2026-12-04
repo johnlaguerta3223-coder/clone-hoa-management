@@ -3,6 +3,7 @@ import {
   effectiveCollectorStatus,
   summarizeResidenceDues,
 } from "@/lib/collector-status"
+import { getAdminDatabase } from "@/lib/firebase-admin"
 import { loadSystemSettings } from "@/lib/system-settings"
 import { authenticateCollectorRequest } from "@/lib/terminal-auth"
 import { loadResidences } from "@/lib/workspace-data"
@@ -24,12 +25,31 @@ export async function GET(request: Request) {
     }
 
     const { session } = auth
-    const [residencesRaw, settings] = await Promise.all([
+    const [residencesRaw, settings, assignedStreetsSnap] = await Promise.all([
       loadResidences(session.role),
       loadSystemSettings(),
+      getAdminDatabase()
+        .ref(`accounts/${session.userId}/assigned_streets`)
+        .get()
+        .catch(() => null),
     ])
 
-    const residences = residencesRaw.filter((item) => item.is_deleted === 0)
+    const rawAssigned = assignedStreetsSnap?.val()
+    const assignedStreets = Array.isArray(rawAssigned)
+      ? rawAssigned
+          .filter(
+            (s): s is string => typeof s === "string" && s.trim().length > 0
+          )
+          .map((s) => s.trim().toLowerCase())
+      : []
+
+    const residences = residencesRaw.filter((item) => {
+      if (item.is_deleted !== 0) return false
+      if (assignedStreets.length > 0) {
+        return assignedStreets.includes((item.street ?? "").trim().toLowerCase())
+      }
+      return true
+    })
     const currentMonth = currentBillingMonthLabel()
 
     const terminalResidences = residences
@@ -48,6 +68,7 @@ export async function GET(request: Request) {
           lot: res.lot,
           subdivision: res.subdivision,
           barangay: res.barangay,
+          ownership: res.ownership || "Owner",
           active: res.active,
           paid_months: dues.paid_months,
           pending_months: dues.pending_months,

@@ -72,7 +72,7 @@ export function ArchiveResidenceClient({
   const columns: ColumnDef<ResidenceRecord>[] = [
     {
       accessorKey: "registration_no",
-      header: "DSHUD NCR Registration No.",
+      header: "DHSUD-NCR Registration No.",
       cell: ({ row }) => (
         <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
@@ -219,7 +219,7 @@ export function ArchiveResidenceClient({
       {selectedResidence && permissions.canView && (
         <RecordSheet
           title="Archived Residence details"
-          description="Complete DSHUD NCR residence registration, payment records, map location, and logs."
+          description="Complete DHSUD-NCR residence registration, payment records, map location, and logs."
           onClose={() => setSelectedResidenceId(null)}
         >
           <ResidenceDetailsView

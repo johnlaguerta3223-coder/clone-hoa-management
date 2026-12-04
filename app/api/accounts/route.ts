@@ -19,7 +19,8 @@ const createSchema = z
         /^[A-Za-z0-9._-]+$/,
         "Username can only use letters, numbers, dots, underscores, and hyphens."
       ),
-    role: z.coerce.number().int().min(1).max(4),
+    role: z.coerce.number().int().min(1).max(5),
+    assigned_streets: z.array(z.string().trim().min(1).max(120)).optional().default([]),
     password: z
       .string()
       .min(8, "Password must be at least 8 characters.")
@@ -44,7 +45,8 @@ const updateSchema = z.object({
       "Username can only use letters, numbers, dots, underscores, and hyphens."
     )
     .optional(),
-  role: z.coerce.number().int().min(1).max(4).optional(),
+  role: z.coerce.number().int().min(1).max(5).optional(),
+  assigned_streets: z.array(z.string().trim().min(1).max(120)).optional(),
   active: z.boolean().optional(),
 })
 
@@ -141,7 +143,13 @@ export async function POST(request: Request) {
 
     if (input.role === 1 && session.role !== 1) {
       return Response.json(
-        { error: "Only root users can create root accounts." },
+        { error: "Only Root can create Root accounts." },
+        { status: 403 }
+      )
+    }
+    if (input.role === 2 && session.role > 2) {
+      return Response.json(
+        { error: "Only Root or Super Admin can create Super Admin accounts." },
         { status: 403 }
       )
     }
@@ -161,6 +169,8 @@ export async function POST(request: Request) {
         email,
         username,
         access_role: input.role,
+        assigned_streets:
+          input.role === 4 ? input.assigned_streets ?? [] : [],
         active: true,
         is_deleted: 0,
         email_verified: true,
@@ -243,7 +253,16 @@ export async function PATCH(request: Request) {
       session.role !== 1
     ) {
       return Response.json(
-        { error: "Only root users can manage root accounts." },
+        { error: "Only Root can manage Root accounts." },
+        { status: 403 }
+      )
+    }
+    if (
+      (input.role === 2 || targetRole === 2) &&
+      session.role > 2
+    ) {
+      return Response.json(
+        { error: "Only Root or Super Admin can manage Super Admin accounts." },
         { status: 403 }
       )
     }
@@ -284,6 +303,9 @@ export async function PATCH(request: Request) {
     }
     if (input.role) {
       updates[`accounts/${input.id}/access_role`] = input.role
+    }
+    if (input.assigned_streets !== undefined) {
+      updates[`accounts/${input.id}/assigned_streets`] = input.assigned_streets
     }
     if (input.active !== undefined) {
       updates[`accounts/${input.id}/active`] = input.active

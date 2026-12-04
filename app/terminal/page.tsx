@@ -6,6 +6,7 @@ import {
   effectiveCollectorStatus,
   summarizeResidenceDues,
 } from "@/lib/collector-status"
+import { getAdminDatabase } from "@/lib/firebase-admin"
 import { requireSession } from "@/lib/session"
 import { loadSystemSettings } from "@/lib/system-settings"
 import { loadResidences } from "@/lib/workspace-data"
@@ -16,14 +17,31 @@ export const metadata: Metadata = {
 
 export default async function TerminalPage() {
   const session = await requireSession()
-  if (session.role !== 3) redirect("/dashboard")
+  if (session.role !== 4) redirect("/dashboard")
 
-  const [residencesRaw, settings] = await Promise.all([
+  const [residencesRaw, settings, assignedStreetsSnap] = await Promise.all([
     loadResidences(session.role),
     loadSystemSettings(),
+    getAdminDatabase()
+      .ref(`accounts/${session.userId}/assigned_streets`)
+      .get()
+      .catch(() => null),
   ])
 
-  const residences = residencesRaw.filter((item) => item.is_deleted === 0)
+  const rawAssigned = assignedStreetsSnap?.val()
+  const assignedStreets = Array.isArray(rawAssigned)
+    ? rawAssigned
+        .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+        .map((s) => s.trim().toLowerCase())
+    : []
+
+  const residences = residencesRaw.filter((item) => {
+    if (item.is_deleted !== 0) return false
+    if (assignedStreets.length > 0) {
+      return assignedStreets.includes((item.street ?? "").trim().toLowerCase())
+    }
+    return true
+  })
   const currentMonth = currentBillingMonthLabel()
 
   const terminalResidences: TerminalResidence[] = residences

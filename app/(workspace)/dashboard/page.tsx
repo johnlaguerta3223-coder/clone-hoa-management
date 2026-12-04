@@ -1,5 +1,6 @@
 import Link from "next/link"
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   Calendar,
@@ -19,6 +20,14 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { DisplayValue } from "@/components/ui/display-value"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -26,14 +35,27 @@ import {
   type MonthlyPaymentPoint,
   type ResidenceStatusSlice,
 } from "@/components/workspace/dashboard/admin-analytics"
+import { DelinquencyRiskAnalytics } from "@/components/workspace/dashboard/delinquency-analytics"
+import { FacilityEligibilityCheck } from "@/components/workspace/dashboard/facility-eligibility-check"
+import {
+  EventRafflePicker,
+  type RaffleEntry,
+} from "@/components/workspace/dashboard/raffle-picker"
 import { UserBanner } from "@/components/workspace/dashboard/user-banner.card"
+import { StatementOfAccountButton } from "@/components/workspace/statement-of-account"
 import {
   currentBillingMonthLabel,
   effectiveCollectorStatus,
   summarizeResidenceDues,
 } from "@/lib/collector-status"
+import { loadHoaExpenses } from "@/lib/expenses-data"
+import {
+  HOA_TARGET_HOUSEHOLDS,
+  HOA_TARGET_MONTHLY_COLLECTION,
+} from "@/lib/hoa-masterlist"
 import { MONTH_NAMES } from "@/lib/payment-months"
 import { requirePageAccess } from "@/lib/session"
+import { evaluateHouseholdStanding } from "@/lib/standing"
 import { loadWorkspace } from "@/lib/workspace-data"
 import type { ResidencePaymentRecord, ResidenceRecord } from "@/lib/workspace"
 
@@ -86,7 +108,10 @@ type DashboardPaymentItem = ResidencePaymentRecord & {
 
 export default async function DashboardPage() {
   const session = await requirePageAccess("dashboard")
-  const data = await loadWorkspace(session)
+  const [data, hoaExpenses] = await Promise.all([
+    loadWorkspace(session),
+    loadHoaExpenses(),
+  ])
 
   const activeResidences = data.residences.filter(
     (item) => item.is_deleted === 0
@@ -95,8 +120,10 @@ export default async function DashboardPage() {
     (item) => item.active && item.is_deleted === 0
   )
 
-  const totalAdmin = data.people.filter((p) => p.role === 2).length
-  const totalCollector = data.people.filter((p) => p.role === 3).length
+  const totalAdmin = data.people.filter(
+    (p) => p.role === 2 || p.role === 3
+  ).length
+  const totalCollector = data.people.filter((p) => p.role === 4).length
   const totalResidence = activeResidences.length
 
   const activeAccountsCount = data.people.filter((p) => p.active).length
@@ -132,9 +159,9 @@ export default async function DashboardPage() {
     (p) => p.status === "Pending"
   ).length
 
-  // Match residence record for role === 4 (Residence user)
+  // Match residence record for role === 5 (Residence user)
   const myResidence =
-    session.role === 4
+    session.role === 5
       ? (activeResidences.find(
           (r) =>
             r.account_id === session.userId ||
@@ -158,9 +185,10 @@ export default async function DashboardPage() {
     (res) => !(res.payments ?? []).some((p) => p.status === "Paid")
   ).length
 
-  const isRootOrAdmin = session.role === 1 || session.role === 2
-  const isCollector = session.role === 3
-  const isResidence = session.role === 4
+  const isRootOrAdmin =
+    session.role === 1 || session.role === 2 || session.role === 3
+  const isCollector = session.role === 4
+  const isResidence = session.role === 5
 
   const displayedPayments = isResidence
     ? residentPayments
@@ -219,16 +247,68 @@ export default async function DashboardPage() {
     ? currentManilaYear
     : latestYearWithPayments
 
-  // Residence Paid vs Overdue breakdown for Pie Chart
+  // Residence Paid vs Overdue breakdown for Pie Chart & Monthly Summary Cards
   const currentBillingMonth = currentBillingMonthLabel()
   let paidResidencesCount = 0
   let overdueResidencesCount = 0
   let unpaidCurrentResidencesCount = 0
+  let paidThisMonthCount = 0
+  let overdueThisMonthCount = 0
+  let notPaidThisMonthCount = 0
+  let goodStandingCount = 0
+  let lateStandingCount = 0
+  let delinquentStandingCount = 0
+  let exemptStandingCount = 0
+  const raffleEntries: RaffleEntry[] = []
 
   for (const res of activeResidences) {
     const dues = summarizeResidenceDues(res.payments ?? [], currentBillingMonth)
+    const standingEval = evaluateHouseholdStanding(res, currentBillingMonth)
+
+    if (standingEval.standing === "Offset / Exempt") {
+      exemptStandingCount += 1
+      goodStandingCount += 1
+    } else if (standingEval.standing === "Good Standing (Q)") {
+      goodStandingCount += 1
+    } else if (standingEval.standing === "Late") {
+      lateStandingCount += 1
+    } else {
+      delinquentStandingCount += 1
+    }
+
+    if (standingEval.isQualified) {
+      const resAddr = [
+        res.house_number ? `#${res.house_number}` : "",
+        res.street,
+        res.blk ? `Blk ${res.blk}` : "",
+        res.lot ? `Lot ${res.lot}` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")
+      for (const p of res.payments ?? []) {
+        if (p.status === "Paid" && p.reference_no) {
+          raffleEntries.push({
+            reference_no: p.reference_no,
+            resident_name: res.name,
+            registration_no: res.registration_no,
+            address: resAddr,
+            paid_at: formatRemittanceDateStr(p.paid_at, p.created_at),
+          })
+        }
+      }
+    }
+
+    if (dues.current_month_paid || res.dues_exempt) {
+      paidThisMonthCount += 1
+    } else {
+      notPaidThisMonthCount += 1
+    }
+    if (dues.overdue_months.length > 0 && !res.dues_exempt) {
+      overdueThisMonthCount += 1
+    }
+
     const { status } = effectiveCollectorStatus(res.collector_status, dues)
-    if (status === "Paid") {
+    if (status === "Paid" || res.dues_exempt) {
       paidResidencesCount += 1
     } else if (status === "Overdue" || dues.overdue_months.length > 0) {
       overdueResidencesCount += 1
@@ -236,6 +316,33 @@ export default async function DashboardPage() {
       unpaidCurrentResidencesCount += 1
     }
   }
+
+  const totalNeedToPayThisMonth = activeResidences.length
+  const totalMonthlyExpenses = hoaExpenses.reduce(
+    (sum, item) => sum + item.amount,
+    0
+  )
+  const currentMonthIdx = MONTH_NAMES.findIndex((m) =>
+    currentBillingMonth.startsWith(m)
+  )
+  const currentMonthCollected =
+    currentMonthIdx >= 0
+      ? (monthlyByYear[defaultChartYear]?.[currentMonthIdx]?.paid ?? 0)
+      : 0
+  const targetCollectionPct = Math.min(
+    100,
+    Math.round((currentMonthCollected / HOA_TARGET_MONTHLY_COLLECTION) * 100)
+  )
+  const expenseCoveragePct =
+    totalMonthlyExpenses > 0
+      ? Math.min(
+          100,
+          Math.round((currentMonthCollected / totalMonthlyExpenses) * 100)
+        )
+      : 100
+  const myStanding = myResidence
+    ? evaluateHouseholdStanding(myResidence, currentBillingMonth)
+    : null
 
   const residenceStatusSlices: ResidenceStatusSlice[] = [
     {
@@ -269,6 +376,191 @@ export default async function DashboardPage() {
         pendingPaymentsCount={totalPendingCount}
         unpaidCount={unpaidResidencesCount}
       />
+
+      {/* ALL ACCOUNTS: 4 MONTHLY DUES SUMMARY CARDS */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+              Need to Pay This Month
+            </CardTitle>
+            <CardAction>
+              <Users className="size-4 text-primary" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{totalNeedToPayThisMonth}</p>
+            <CardDescription className="mt-1 text-xs">
+              Total residents billed for {currentBillingMonth}
+            </CardDescription>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+              Paid This Month
+            </CardTitle>
+            <CardAction>
+              <CheckCircle2 className="size-4 text-primary" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-primary">
+              {paidThisMonthCount}
+            </p>
+            <CardDescription className="mt-1 text-xs">
+              Residents paid for {currentBillingMonth}
+            </CardDescription>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+              Overdue This Month
+            </CardTitle>
+            <CardAction>
+              <AlertTriangle className="size-4 text-destructive" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-destructive">
+              {overdueThisMonthCount}
+            </p>
+            <CardDescription className="mt-1 text-xs">
+              Residents with unpaid past-due months
+            </CardDescription>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+              Not Paid This Month
+            </CardTitle>
+            <CardAction>
+              <XCircle className="size-4 text-destructive" />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-destructive">
+              {notPaidThisMonthCount}
+            </p>
+            <CardDescription className="mt-1 text-xs">
+              Residents unpaid for {currentBillingMonth}
+            </CardDescription>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ROOT, SUPER ADMIN & ADMIN STANDING + COLLECTION VS TARGET & EXPENSES */}
+      {isRootOrAdmin ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm font-semibold">
+                Household Standing Breakdown
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Auto-computed standing (no monetary fine/interest per HOA rules)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <p className="text-[11px] text-muted-foreground">
+                  Good Standing (Q)
+                </p>
+                <p className="mt-1 text-xl font-bold text-primary">
+                  {goodStandingCount}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <p className="text-[11px] text-muted-foreground">Late</p>
+                <p className="mt-1 text-xl font-bold">{lateStandingCount}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <p className="text-[11px] text-muted-foreground">Delinquent</p>
+                <p className="mt-1 text-xl font-bold text-destructive">
+                  {delinquentStandingCount}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <p className="text-[11px] text-muted-foreground">
+                  Offset / Exempt
+                </p>
+                <p className="mt-1 text-xl font-bold">{exemptStandingCount}</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-semibold">
+                    Collection vs. Target &amp; Monthly Expenses
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Target: PHP{" "}
+                    {HOA_TARGET_MONTHLY_COLLECTION.toLocaleString("en-PH")}/mo (
+                    {HOA_TARGET_HOUSEHOLDS.toLocaleString()} lots) · Expenses:
+                    PHP {totalMonthlyExpenses.toLocaleString("en-PH")}/mo
+                  </CardDescription>
+                </div>
+                <Button asChild size="xs" variant="outline">
+                  <Link href="/expenses">Manage</Link>
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">
+                    Current Month vs. Target ({targetCollectionPct}%)
+                  </span>
+                  <span className="font-mono font-semibold">
+                    PHP {currentMonthCollected.toLocaleString("en-PH")} /{" "}
+                    {HOA_TARGET_MONTHLY_COLLECTION.toLocaleString("en-PH")}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${targetCollectionPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">
+                    Collection vs. Operating Expenses ({expenseCoveragePct}%)
+                  </span>
+                  <span className="font-mono font-semibold">
+                    PHP {currentMonthCollected.toLocaleString("en-PH")} /{" "}
+                    {totalMonthlyExpenses.toLocaleString("en-PH")}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${expenseCoveragePct}%` }}
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {/* FACILITY RESERVATION ELIGIBILITY QUICK-CHECK (ADMIN, SUPER ADMIN, COLLECTOR) */}
+      {isRootOrAdmin || isCollector ? (
+        <FacilityEligibilityCheck
+          residences={activeResidences}
+          currentMonth={currentBillingMonth}
+        />
+      ) : null}
 
       {/* ROOT & ADMIN SUMMARY CARDS */}
       {isRootOrAdmin ? (
@@ -438,6 +730,14 @@ export default async function DashboardPage() {
             totalResidences={activeResidences.length}
             currentBillingMonth={currentBillingMonth}
           />
+
+          <DelinquencyRiskAnalytics
+            residences={activeResidences}
+            monthlyPoints={monthlyByYear[defaultChartYear] ?? []}
+            currentMonth={currentBillingMonth}
+          />
+
+          <EventRafflePicker entries={raffleEntries} />
 
           <section className="flex flex-col rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
@@ -629,17 +929,17 @@ export default async function DashboardPage() {
       ) : null} */}
 
       {/* RESIDENCE HOUSEHOLD BANNER */}
-      {/* {isResidence && myResidence ? (
-        <div className="rounded-xl border border-border/80 bg-muted/20 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+      {isResidence && myResidence && myStanding ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
               <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 My Household Record
               </p>
-              <h2 className="mt-0.5 text-lg font-semibold text-foreground">
+              <h2 className="text-lg font-semibold text-foreground">
                 {myResidence.name}{" "}
                 <span className="font-mono text-xs font-normal text-muted-foreground">
-                  ({myResidence.registration_no})
+                  (DHSUD-NCR: {myResidence.registration_no})
                 </span>
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -654,26 +954,103 @@ export default async function DashboardPage() {
                 ]
                   .filter(Boolean)
                   .join(", ")}
+                {myResidence.sticker_number
+                  ? ` · Gate Sticker #${myResidence.sticker_number}`
+                  : ""}
               </p>
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <Badge variant={myStanding.badgeVariant}>
+                  {myStanding.standing}
+                </Badge>
+                <Badge variant={myStanding.voting ? "secondary" : "destructive"}>
+                  Voting: {myStanding.voting ? "Yes" : "No"}
+                </Badge>
+                <Badge
+                  variant={myStanding.candidacy ? "secondary" : "destructive"}
+                >
+                  Candidacy: {myStanding.candidacy ? "Yes" : "No"}
+                </Badge>
+                <Badge
+                  variant={
+                    myStanding.facilityUse === "Eligible"
+                      ? "secondary"
+                      : "destructive"
+                  }
+                >
+                  Facility Use: {myStanding.facilityUse}
+                </Badge>
+              </div>
             </div>
-            <div className="items-end0 flex flex-col gap-2">
-              <Badge variant={myResidence.active ? "default" : "outline"}>
-                {myResidence.active ? "Active Member" : "Inactive"}
-              </Badge>
-              <span className="text-base">
+            <div className="flex flex-col items-end gap-2">
+              <StatementOfAccountButton
+                residence={myResidence}
+                variant="default"
+              />
+              <span className="font-mono text-base font-bold text-foreground">
                 Total Paid: PHP{" "}
                 {(myResidence.payments ?? [])
                   .filter((p) => p.status === "Paid")
                   .reduce((sum, p) => sum + (p.amount || 0), 0)
-                  .toLocaleString()}
+                  .toLocaleString("en-PH", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
               </span>
             </div>
-          </div>
-        </div>
-      ) : null} */}
+          </CardContent>
+        </Card>
+      ) : null}
 
-      {/* 2-COLUMN SECTION: ANNOUNCEMENTS (SCROLLAREA) & PAYMENT CARD LIST */}
-      <div className="grid hidden gap-6 lg:grid-cols-2">
+      {/* RESIDENCE TRANSPARENCY: WHERE YOUR PHP 150 MONTHLY DUES GO (READ-ONLY) */}
+      {isResidence ? (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-sm font-semibold">
+                  HOA Monthly Operating Expenses — Transparency Report
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Read-only breakdown of how UHVHAI allocates monthly PHP 150
+                  homeowner dues.
+                </CardDescription>
+              </div>
+              <Badge variant="secondary" className="font-mono">
+                Total: PHP{" "}
+                {totalMonthlyExpenses.toLocaleString("en-PH", {
+                  minimumFractionDigits: 2,
+                })}
+                /mo
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {hoaExpenses.map((exp) => (
+              <div
+                key={exp.id}
+                className="flex flex-col justify-between rounded-lg border bg-muted/20 p-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    {exp.category}
+                  </span>
+                  <span className="font-mono text-xs font-bold text-primary">
+                    PHP {exp.amount.toLocaleString("en-PH")}
+                  </span>
+                </div>
+                {exp.description ? (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {exp.description}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* 2-COLUMN SECTION: ANNOUNCEMENTS (SCROLLAREA) & PAYMENT CARD LIST (RESIDENCE DASHBOARD) */}
+      <div className={isResidence ? "grid gap-6 lg:grid-cols-2" : "hidden"}>
         {/* LATEST ANNOUNCEMENTS WITH SCROLLAREA */}
         <section className="flex flex-col rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
@@ -810,7 +1187,7 @@ export default async function DashboardPage() {
                   return (
                     <div
                       key={`${item.residence.id}-${item.id}`}
-                      className="rounded-xl border bg-primary p-4 shadow-2xs transition-all"
+                      className="rounded-xl border border-border/70 bg-muted/20 p-4 transition-all"
                     >
                       {/* Top Row: Resident Name, OR Badge & Status */}
                       <div className="flex flex-wrap items-start justify-between gap-2">

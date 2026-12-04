@@ -10,6 +10,7 @@ import {
   Megaphone,
   ClipboardList,
   Printer,
+  Wallet,
 } from "lucide-react"
 import {
   canAccess,
@@ -50,17 +51,19 @@ export function sidebarNavigation(
             : Settings
           : item.href.includes("profile")
             ? UserRound
-            : item.href.includes("collector-payments")
-              ? ClipboardList
-              : item.href.includes("payment-record")
-                ? CreditCard
-                : item.href.includes("announcements")
-                  ? Megaphone
-                  : item.href.includes("archive-residence")
-                    ? Archive
-                    : item.href.includes("residence")
-                      ? House
-                      : Users,
+            : item.href.includes("expenses")
+              ? Wallet
+              : item.href.includes("collector-payments")
+                ? ClipboardList
+                : item.href.includes("payment-record")
+                  ? CreditCard
+                  : item.href.includes("announcements")
+                    ? Megaphone
+                    : item.href.includes("archive-residence")
+                      ? Archive
+                      : item.href.includes("residence")
+                        ? House
+                        : Users,
     })),
     ...(canAccess(accessRole, baseNavigation[1].permission, "page", matrix)
       ? [baseNavigation[1]]

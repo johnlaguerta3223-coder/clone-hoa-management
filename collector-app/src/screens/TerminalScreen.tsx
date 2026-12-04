@@ -13,10 +13,11 @@ import {
 import { theme } from "../lib/theme"
 import {
   MONTHLY_DUES_RATE,
+  compactResidenceAddress,
   currentBillingYear,
   formatCurrency,
   normalizeStreet,
-  residenceAddress,
+  stubResidenceAddress,
   type StreetSummary,
   type TerminalBootstrapData,
   type TerminalReceiptData,
@@ -273,17 +274,27 @@ export function TerminalScreen({
       })
       setPrinted(false)
       setPrintMethodUsed("")
+      const remainingOverdue = selectedResidence.overdue_months.filter(
+        (m) => !sortedMonths.includes(m)
+      )
+      const isGoodStanding = remainingOverdue.length === 0
       setReceipt({
         ...response.receipt,
+        channel: "Field Collector (Cash)",
+        good_standing: isGoodStanding,
+        standing: isGoodStanding ? "GOOD STANDING (Q)" : "WITH ARREARS",
         residence: {
           name: selectedResidence.name,
           registration_no: selectedResidence.registration_no,
-          address: [
-            residenceAddress(selectedResidence),
-            selectedResidence.subdivision,
-          ]
-            .filter(Boolean)
-            .join(", "),
+          address:
+            compactResidenceAddress(selectedResidence) ||
+            selectedResidence.subdivision ||
+            "—",
+          stub_address:
+            stubResidenceAddress(selectedResidence) ||
+            selectedResidence.subdivision ||
+            "—",
+          ownership: selectedResidence.ownership || "Owner",
         },
       })
       setConfirmOpen(false)

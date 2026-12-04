@@ -7,7 +7,7 @@ export type CollectorAuthResult =
   | { ok: false; status: number; error: string }
 
 /**
- * Authenticates a Collector (role === 3) terminal API request.
+ * Authenticates a Collector (role === 4) terminal API request.
  * Supports:
  * 1. Native mobile app: `Authorization: Bearer <firebase-id-token>`
  * 2. Web app: `__session` HTTP-only cookie + same-origin check (for mutating requests)
@@ -28,14 +28,14 @@ export async function authenticateCollectorRequest(
     if (!session) {
       return { ok: false, status: 401, error: "Invalid or expired session token." }
     }
-    if (session.role !== 3) {
+    if (session.role !== 4) {
       return { ok: false, status: 403, error: forbiddenMessage }
     }
     return { ok: true, session, viaBearer: true }
   }
 
   const session = await getCurrentSession()
-  if (!session || session.role !== 3) {
+  if (!session || session.role !== 4) {
     return { ok: false, status: 403, error: forbiddenMessage }
   }
 

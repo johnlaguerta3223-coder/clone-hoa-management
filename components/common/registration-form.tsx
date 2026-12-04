@@ -152,22 +152,22 @@ export function RegistrationForm({
       <AuthCardHeader
         eyebrow="Create Residence Account"
         title="Registration Form"
-        description="Enter your DSHUD NCR Registration No. to register your residence account."
+        description="Enter your DHSUD-NCR Registration No. to register your residence account."
       />
 
       <CardContent className="py-3">
         <form onSubmit={handleSubmit}>
           <FieldGroup className="gap-3">
             <Field>
-              <FieldLabel htmlFor="reg-dshud">
+              <FieldLabel htmlFor="reg-DHSUD-NCR">
                 <IdCard className="size-4" />
-                DSHUD NCR Registration No.:
+                DHSUD-NCR Registration No.:
               </FieldLabel>
               <Input
-                id="reg-dshud"
+                id="reg-DHSUD-NCR"
                 name="registration_no"
                 type="text"
-                placeholder="Enter DSHUD NCR Registration No."
+                placeholder="Enter DHSUD-NCR Registration No."
                 required
                 disabled={busy}
               />
@@ -299,7 +299,7 @@ export function RegistrationForm({
             <DialogHeader>
               <DialogTitle>Residence Account Registered</DialogTitle>
               <DialogDescription>
-                DSHUD NCR Registration No.{" "}
+                DHSUD-NCR Registration No.{" "}
                 <span className="font-semibold text-foreground">
                   {registeredPrompt.registrationNo}
                 </span>{" "}

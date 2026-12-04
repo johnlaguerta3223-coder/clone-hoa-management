@@ -25,6 +25,7 @@ import {
   type AccessRole,
   type PageActionPermissions,
 } from "@/lib/access-control"
+import { OFFICIAL_STREETS } from "@/lib/hoa-masterlist"
 import type { Person } from "@/lib/workspace"
 import { DataTable } from "@/components/layout/data-table/datatable"
 import { type ColumnDef } from "@tanstack/react-table"
@@ -48,7 +49,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 const USERNAME_PATTERN = "^[A-Za-z0-9._\\-]+$"
-const ROLE_TABS = [1, 2, 3, 4] as AccessRole[]
+const ROLE_TABS = [1, 2, 3, 4, 5] as AccessRole[]
 
 function AccountActions({
   person,
@@ -71,7 +72,9 @@ function AccountActions({
   const [actionError, setActionError] = useState("")
 
   const isSelf = person.id === currentUserId
-  const isProtectedRoot = person.role === 1 && currentRole !== 1
+  const isProtectedRoot =
+    (person.role === 1 && currentRole !== 1) ||
+    (person.role === 2 && currentRole > 2)
 
   const canView = permissions.canView
   const canEdit = permissions.canEdit && !isProtectedRoot
@@ -290,15 +293,29 @@ function EditAccountDialog({
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [role, setRole] = useState(String(person.role))
+  const [assignedStreets, setAssignedStreets] = useState<string[]>(
+    person.assigned_streets ?? []
+  )
   const isSelf = person.id === currentUserId
   const roleOptions = [
     ...(currentRole === 1 || person.role === 1
       ? [{ value: "1", label: ACCESS_ROLES[1] }]
       : []),
-    { value: "2", label: ACCESS_ROLES[2] },
+    ...(currentRole <= 2 || person.role === 2
+      ? [{ value: "2", label: ACCESS_ROLES[2] }]
+      : []),
     { value: "3", label: ACCESS_ROLES[3] },
     { value: "4", label: ACCESS_ROLES[4] },
+    { value: "5", label: ACCESS_ROLES[5] },
   ]
+
+  function toggleStreet(street: string) {
+    setAssignedStreets((prev) =>
+      prev.includes(street)
+        ? prev.filter((s) => s !== street)
+        : [...prev, street]
+    )
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -306,6 +323,7 @@ function EditAccountDialog({
     setBusy(true)
     setError("")
     const formData = new FormData(event.currentTarget)
+    const nextRole = Number(formData.get("role") ?? person.role)
     try {
       await requestJson(
         "/api/accounts",
@@ -316,7 +334,8 @@ function EditAccountDialog({
             name: String(formData.get("name") ?? ""),
             email: String(formData.get("email") ?? ""),
             username: String(formData.get("username") ?? ""),
-            role: Number(formData.get("role") ?? person.role),
+            role: nextRole,
+            assigned_streets: nextRole === 4 ? assignedStreets : [],
           }),
         },
         "Unable to update account."
@@ -393,6 +412,33 @@ function EditAccountDialog({
               <input type="hidden" name="role" value={String(person.role)} />
             )}
           </div>
+          {role === "4" && (
+            <div className="grid gap-1.5">
+              <Label>
+                Assigned Streets ({assignedStreets.length || "All"})
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Leave unchecked to allow all streets, or assign specific streets
+                for this collector&apos;s terminal.
+              </p>
+              <div className="grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2.5 text-xs">
+                {OFFICIAL_STREETS.map((street) => (
+                  <label
+                    key={street}
+                    className="flex cursor-pointer items-center gap-1.5"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={assignedStreets.includes(street)}
+                      onChange={() => toggleStreet(street)}
+                      disabled={busy}
+                    />
+                    <span className="truncate">{street}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button
@@ -430,7 +476,8 @@ export function AccountsClient({
   const [error, setError] = useState("")
   const [showCreatePassword, setShowCreatePassword] = useState(false)
   const [showCreateConfirm, setShowCreateConfirm] = useState(false)
-  const [createRole, setCreateRole] = useState("3")
+  const [createRole, setCreateRole] = useState("4")
+  const [createStreets, setCreateStreets] = useState<string[]>([])
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null)
   const selectedPerson =
     people.find((person) => person.id === selectedPersonId) ?? null
@@ -517,13 +564,14 @@ export function AccountsClient({
     activeTab.startsWith("role-") &&
     (currentRole === 1 || activeTab !== "role-1")
       ? activeTab.replace("role-", "")
-      : "3"
+      : "4"
 
   const createRoleOptions = [
     ...(currentRole === 1 ? [{ value: "1", label: ACCESS_ROLES[1] }] : []),
-    { value: "2", label: ACCESS_ROLES[2] },
+    ...(currentRole <= 2 ? [{ value: "2", label: ACCESS_ROLES[2] }] : []),
     { value: "3", label: ACCESS_ROLES[3] },
     { value: "4", label: ACCESS_ROLES[4] },
+    { value: "5", label: ACCESS_ROLES[5] },
   ]
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
@@ -547,7 +595,8 @@ export function AccountsClient({
             name: String(form.get("name") ?? ""),
             email: String(form.get("email") ?? ""),
             username: String(form.get("username") ?? ""),
-            role: Number(form.get("role") ?? 3),
+            role: Number(form.get("role") ?? 4),
+            assigned_streets: createRole === "4" ? createStreets : [],
             password,
             confirm_password: confirmPassword,
           }),
@@ -717,6 +766,35 @@ export function AccountsClient({
                   required
                 />
               </div>
+              {createRole === "4" && (
+                <div className="grid gap-1.5">
+                  <Label>
+                    Assigned Streets ({createStreets.length || "All"})
+                  </Label>
+                  <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2.5 text-xs">
+                    {OFFICIAL_STREETS.map((street) => (
+                      <label
+                        key={street}
+                        className="flex cursor-pointer items-center gap-1.5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={createStreets.includes(street)}
+                          onChange={() =>
+                            setCreateStreets((prev) =>
+                              prev.includes(street)
+                                ? prev.filter((s) => s !== street)
+                                : [...prev, street]
+                            )
+                          }
+                          disabled={busy}
+                        />
+                        <span className="truncate">{street}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid gap-1.5">
                 <Label htmlFor="create-password">Password</Label>
                 <div className="relative">

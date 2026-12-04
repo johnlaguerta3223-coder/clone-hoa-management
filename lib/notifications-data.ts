@@ -1,5 +1,9 @@
 import "server-only"
 import { canAccessFromDatabase } from "@/lib/access-permissions-data"
+import {
+  currentBillingMonthLabel,
+  summarizeResidenceDues,
+} from "@/lib/collector-status"
 import { getAdminDatabase } from "@/lib/firebase-admin"
 import type { AppSession } from "@/lib/session"
 import type { NotificationItem } from "@/lib/notifications"
@@ -102,19 +106,41 @@ export async function loadNotifications(
     if (res.is_deleted === 1 || res.is_deleted === true) continue
 
     const isOwnResidence =
-      session.role === 4 &&
+      session.role === 5 &&
       (res.account_id === session.userId ||
         (res.email &&
           session.email &&
           res.email.toLowerCase() === session.email.toLowerCase()))
 
-    if (session.role === 4 && !isOwnResidence) continue
+    if (session.role === 5 && !isOwnResidence) continue
 
     const payments = res.payments ?? {}
     const resLabel = res.name || res.registration_no || resId
 
-    // Collector visit status / notes are sent to Root and Admin.
-    if (session.role === 1 || session.role === 2) {
+    // Automated monthly dues reminder for Residence accounts when unpaid or overdue.
+    if (session.role === 5 && isOwnResidence) {
+      const currentMonth = currentBillingMonthLabel()
+      const dues = summarizeResidenceDues(
+        Object.values(payments).filter(
+          (p): p is NonNullable<typeof p> => Boolean(p && typeof p === "object")
+        ),
+        currentMonth
+      )
+      if (!dues.current_month_paid || dues.overdue_months.length > 0) {
+        add(
+          `dues-reminder:${resId}:${currentMonth}`,
+          `Monthly Dues Reminder — ${currentMonth}`,
+          dues.overdue_months.length > 0
+            ? `You have ${dues.overdue_months.length} overdue month(s) plus ${currentMonth} due (PHP 150/mo). Keep Good Standing (Q) to stay eligible for Voting, Gate Sticker & Raffle.`
+            : `Your ${currentMonth} HOA dues (PHP 150.00) are now open for collection via Field Collector, HOA Office, or Bank Deposit.`,
+          Date.now(),
+          "/dashboard"
+        )
+      }
+    }
+
+    // Collector visit status / notes are sent to Root, Super Admin, and Admin.
+    if (session.role === 1 || session.role === 2 || session.role === 3) {
       for (const [logId, log] of Object.entries(
         res.collector_status_logs ?? {}
       )) {
@@ -137,7 +163,7 @@ export async function loadNotifications(
         ? ` (${pay.applicable_period})`
         : ""
 
-      if (session.role === 4) {
+      if (session.role === 5) {
         add(
           `payment:${resId}:${payId}`,
           status === "Paid"

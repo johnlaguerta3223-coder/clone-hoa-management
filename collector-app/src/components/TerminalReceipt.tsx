@@ -1,17 +1,38 @@
 import React from "react"
 import { Platform, StyleSheet, Text, View } from "react-native"
-import { formatManilaDateShort, formatManilaTime } from "../lib/date-format"
+import {
+  formatManilaDateShort,
+  formatManilaDateWithTime,
+} from "../lib/date-format"
 import { resolvePaymentReceiptBreakdown } from "../lib/payment-months"
 import { theme } from "../lib/theme"
-import {
-  formatReceiptCurrencyLabel,
-  type SystemSettings,
-  type TerminalReceiptData,
-} from "../lib/types"
+import { type SystemSettings, type TerminalReceiptData } from "../lib/types"
 
-const MONO = Platform.select({ ios: "Courier", android: "monospace", default: "monospace" })
+const MONO = Platform.select({
+  ios: "Courier",
+  android: "monospace",
+  default: "monospace",
+})
 
-function Row({
+function formatPesoDisplay(value: number, rawSymbol?: string): string {
+  const trimmed = (rawSymbol ?? "").trim()
+  const prefix =
+    !trimmed || trimmed.toUpperCase() === "PHP"
+      ? "₱"
+      : /^[A-Za-z]+$/.test(trimmed)
+        ? `${trimmed} `
+        : trimmed
+  try {
+    return `${prefix}${value.toLocaleString("en-PH", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`
+  } catch {
+    return `${prefix}${value.toFixed(2)}`
+  }
+}
+
+function FieldRow({
   label,
   value,
   strong,
@@ -21,17 +42,27 @@ function Row({
   strong?: boolean
 }) {
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={[styles.rowValue, strong && styles.rowValueStrong]}>
-        {value}
-      </Text>
+    <View style={styles.fieldRow}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={[styles.fieldValue, strong && styles.strong]}>{value}</Text>
     </View>
   )
 }
 
-function Divider() {
-  return <View style={styles.divider} />
+function DoubleLine() {
+  return (
+    <Text style={styles.ruleLine} numberOfLines={1} ellipsizeMode="clip">
+      ================================================
+    </Text>
+  )
+}
+
+function DashedLine() {
+  return (
+    <Text style={styles.ruleLine} numberOfLines={1} ellipsizeMode="clip">
+      ------------------------------------------------
+    </Text>
+  )
 }
 
 export function TerminalReceipt({
@@ -42,110 +73,143 @@ export function TerminalReceipt({
   settings?: SystemSettings
 }) {
   const issued = new Date(data.created_at)
-  const date = formatManilaDateShort(issued)
-  const time = formatManilaTime(issued)
+  const dateTime = formatManilaDateWithTime(issued)
+  const dateOnly = formatManilaDateShort(issued)
   const { subtotal, discount, promoFreeMonths, perMonth } =
     resolvePaymentReceiptBreakdown(data)
 
   const systemName = settings?.system_name || "UHVHAI"
-  const subName = settings?.sub_name || "United Homeowners of Vista Verde"
+  const subName = settings?.sub_name || "UNITED HILLCREST VILLAGE"
   const assocName =
-    settings?.association_name || "Executive Village Association Inc."
-  const address = settings?.address || "Barangay 173, Caloocan City"
-  const symbol = settings?.currency_symbol || "PHP"
+    settings?.association_name || "Homeowners Association, Inc."
+  const address = settings?.address || "Brgy. Congress 173, North Caloocan"
+  const symbol = settings?.currency_symbol
+  const channel = data.channel || "Field Collector (Cash)"
+  const residentName = (data.residence.name || "—").toUpperCase()
+  const paidBy = data.residence.ownership || "Owner"
+  const standing = data.standing || "GOOD STANDING (Q)"
+  const isGoodStanding = data.good_standing !== false
+  const stubAddress =
+    data.residence.stub_address || data.residence.address || "—"
 
   return (
     <View style={styles.paper}>
+      <DoubleLine />
       <View style={styles.center}>
         <Text style={styles.systemName}>{systemName}</Text>
         {subName ? <Text style={styles.subName}>{subName}</Text> : null}
         {assocName ? <Text style={styles.smallText}>{assocName}</Text> : null}
+        <Text style={styles.smallText}>Since 1990</Text>
         {address ? <Text style={styles.smallText}>{address}</Text> : null}
-        <Divider />
+      </View>
+
+      <DashedLine />
+      <View style={styles.center}>
         <Text style={styles.officialTitle}>OFFICIAL RECEIPT</Text>
         <Text style={styles.smallText}>Monthly HOA Dues</Text>
       </View>
+      <DashedLine />
 
-      <Divider />
-      <Row label="OR #" value={data.reference_no} strong />
-      <Row label="Date" value={date} />
-      <Row label="Time" value={time} />
-      <Row label="Status" value={`*** ${data.status.toUpperCase()} ***`} strong />
+      <FieldRow label="OR #:" value={data.reference_no} strong />
+      <FieldRow label="Date:" value={dateTime} />
+      <FieldRow
+        label="Status:"
+        value={`*** ${data.status.toUpperCase()} ***`}
+        strong
+      />
+      <FieldRow label="Channel:" value={channel} />
 
-      <Divider />
-      <Row label="Resident" value={data.residence.name} strong />
-      <Row label="Reg. No." value={data.residence.registration_no} />
-      <Row label="Address" value={data.residence.address || "—"} />
+      <DashedLine />
+      <FieldRow label="Resident:" value={residentName} strong />
+      <FieldRow label="DHSUD-NCR:" value={data.residence.registration_no} />
+      <FieldRow label="Address:" value={data.residence.address || "—"} />
+      <FieldRow label="Paid By:" value={paidBy} />
 
-      <Divider />
-      <Text style={styles.monthsHeader}>
-        Applicable months ({data.months.length})
+      <DashedLine />
+      <Text style={styles.sectionLabel}>
+        Covered Months ({data.months.length}):
       </Text>
       <View style={styles.monthsList}>
         {data.months.map((month) => (
-          <View key={month} style={styles.row}>
-            <Text style={styles.monthText}>{month}</Text>
+          <View key={month} style={styles.splitRow}>
+            <Text style={styles.monthText}>  {month}</Text>
             <Text style={styles.monthText}>
-              {formatReceiptCurrencyLabel(perMonth, symbol)}
+              {formatPesoDisplay(perMonth, symbol)}
             </Text>
           </View>
         ))}
       </View>
-      <Row label="Period" value={data.applicable_period} />
 
-      <Divider />
       {discount > 0 ? (
         <View style={styles.promoBlock}>
-          <Row
-            label="Subtotal"
-            value={formatReceiptCurrencyLabel(subtotal, symbol)}
-          />
-          <Row
-            label={`Promo (-${promoFreeMonths} mos.)`}
-            value={`-${formatReceiptCurrencyLabel(discount, symbol)}`}
-          />
+          <View style={styles.splitRow}>
+            <Text style={styles.fieldLabel}>Subtotal:</Text>
+            <Text style={styles.monthText}>
+              {formatPesoDisplay(subtotal, symbol)}
+            </Text>
+          </View>
+          <View style={styles.splitRow}>
+            <Text style={styles.fieldLabel}>
+              Promo (-{promoFreeMonths} mos):
+            </Text>
+            <Text style={styles.monthText}>
+              -{formatPesoDisplay(discount, symbol)}
+            </Text>
+          </View>
         </View>
       ) : null}
 
-      <View style={styles.totalRow}>
-        <Text style={styles.totalText}>TOTAL PAID</Text>
+      <DashedLine />
+      <View style={styles.splitRow}>
+        <Text style={styles.totalText}>TOTAL PAID:</Text>
         <Text style={styles.totalText}>
-          {formatReceiptCurrencyLabel(data.amount, symbol)}
+          {formatPesoDisplay(data.amount, symbol)}
         </Text>
       </View>
+      <FieldRow label="Standing:" value={standing} strong />
+      <FieldRow label="Collector:" value={data.collector_name} />
 
-      {typeof data.amount_received === "number" ? (
-        <View style={styles.cashBlock}>
-          <Row
-            label="Cash Received"
-            value={formatReceiptCurrencyLabel(data.amount_received, symbol)}
-          />
-          <Row
-            label="Change"
-            value={formatReceiptCurrencyLabel(
-              typeof data.change === "number"
-                ? data.change
-                : Math.max(0, data.amount_received - data.amount),
-              symbol
-            )}
-            strong
-          />
-        </View>
-      ) : null}
-
-      <Divider />
-      <Row label="Collector" value={data.collector_name} strong />
-      {data.notes ? <Row label="Notes" value={data.notes} /> : null}
-
-      <Divider />
+      <DashedLine />
       <View style={styles.center}>
-        <Text style={styles.thankYou}>Thank you for your payment!</Text>
-        <Text style={styles.smallText}>
-          Please keep this receipt for your records.
-        </Text>
-        <Text style={styles.barcode}>||| || ||| | |||| ||</Text>
-        <Text style={styles.smallText}>{data.reference_no}</Text>
+        <Text style={styles.copyNote}>Homeowner&apos;s Copy - Keep Safe</Text>
       </View>
+      <DoubleLine />
+
+      {/* Tear-off divider */}
+      <View style={styles.tearContainer}>
+        <Text style={styles.tearText} numberOfLines={1} ellipsizeMode="clip">
+          - - - ✂ TEAR HERE (RAFFLE STUB) - - -
+        </Text>
+      </View>
+
+      {/* Raffle Stub */}
+      <DoubleLine />
+      <View style={styles.center}>
+        <Text style={styles.raffleTitle}>
+          {systemName} EVENT RAFFLE TICKET
+        </Text>
+        <Text style={styles.smallText}>(Quarterly / Fiesta / Xmas)</Text>
+      </View>
+      <DashedLine />
+
+      <FieldRow label="TICKET #:" value={data.reference_no} strong />
+      <FieldRow label="Name:" value={residentName} strong />
+      <FieldRow label="Address:" value={stubAddress} />
+      <FieldRow label="DHSUD-NCR:" value={data.residence.registration_no} />
+      <FieldRow
+        label="Status:"
+        value={isGoodStanding ? `${standing} ✓` : standing}
+        strong
+      />
+      <FieldRow label="Date:" value={dateOnly} />
+
+      <DashedLine />
+      <View style={styles.center}>
+        <Text style={styles.stubFooter}>Drop this stub at the HOA</Text>
+        <Text style={styles.stubFooter}>Raffle Box during HOA Events.</Text>
+        <Text style={styles.stubFooter}>Valid for Good Standing only.</Text>
+      </View>
+      <DoubleLine />
     </View>
   )
 }
@@ -154,27 +218,35 @@ const styles = StyleSheet.create({
   paper: {
     width: "100%",
     backgroundColor: theme.receiptPaper,
-    paddingHorizontal: 16,
-    paddingVertical: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 16,
     borderWidth: 1,
     borderColor: "#e5e5e5",
   },
   center: {
     alignItems: "center",
+    paddingVertical: 2,
+  },
+  ruleLine: {
+    fontFamily: MONO,
+    fontSize: 10,
+    color: "#737373",
+    letterSpacing: -0.3,
+    marginVertical: 3,
   },
   systemName: {
     fontFamily: MONO,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "900",
-    letterSpacing: 2,
+    letterSpacing: 1.5,
     color: "#171717",
   },
   subName: {
     fontFamily: MONO,
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "700",
     textTransform: "uppercase",
-    color: theme.receiptText,
+    color: "#171717",
     textAlign: "center",
     marginTop: 2,
   },
@@ -183,87 +255,96 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: theme.receiptText,
     textAlign: "center",
+    lineHeight: 15,
   },
   officialTitle: {
     fontFamily: MONO,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "700",
-    letterSpacing: 2,
+    letterSpacing: 1,
     color: "#171717",
   },
-  divider: {
-    width: "100%",
-    borderTopWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#a3a3a3",
-    marginVertical: 8,
-  },
-  row: {
+  fieldRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "flex-start",
-    gap: 10,
-    marginVertical: 1,
+    gap: 6,
+    marginVertical: 1.5,
   },
-  rowLabel: {
+  fieldLabel: {
     fontFamily: MONO,
-    fontSize: 11,
+    fontSize: 10.5,
     color: theme.receiptMuted,
+    minWidth: 74,
   },
-  rowValue: {
+  fieldValue: {
     fontFamily: MONO,
-    fontSize: 11,
+    fontSize: 10.5,
     color: theme.receiptText,
-    textAlign: "right",
-    flexShrink: 1,
+    flex: 1,
   },
-  rowValueStrong: {
+  strong: {
     fontWeight: "700",
     color: "#171717",
   },
-  monthsHeader: {
+  sectionLabel: {
     fontFamily: MONO,
-    fontSize: 11,
-    color: theme.receiptMuted,
-    marginBottom: 4,
+    fontSize: 10.5,
+    color: theme.receiptText,
+    marginBottom: 2,
   },
   monthsList: {
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  monthText: {
-    fontFamily: MONO,
-    fontSize: 11,
-    color: theme.receiptText,
-  },
-  promoBlock: {
-    marginBottom: 4,
-  },
-  totalRow: {
+  splitRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
+    marginVertical: 1.5,
+  },
+  monthText: {
+    fontFamily: MONO,
+    fontSize: 10.5,
+    color: theme.receiptText,
+  },
+  promoBlock: {
     marginTop: 2,
   },
   totalText: {
     fontFamily: MONO,
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "900",
     color: "#171717",
   },
-  cashBlock: {
-    marginTop: 4,
-  },
-  thankYou: {
+  copyNote: {
     fontFamily: MONO,
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "700",
     color: theme.receiptText,
+    textAlign: "center",
   },
-  barcode: {
+  tearContainer: {
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  tearText: {
+    fontFamily: MONO,
+    fontSize: 10,
+    color: theme.receiptMuted,
+    letterSpacing: 0.4,
+  },
+  raffleTitle: {
     fontFamily: MONO,
     fontSize: 11,
-    letterSpacing: 3,
+    fontWeight: "800",
     color: "#171717",
-    marginTop: 8,
+    textAlign: "center",
+  },
+  stubFooter: {
+    fontFamily: MONO,
+    fontSize: 10,
+    color: theme.receiptText,
+    textAlign: "center",
+    lineHeight: 15,
   },
 })

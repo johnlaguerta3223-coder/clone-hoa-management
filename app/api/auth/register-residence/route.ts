@@ -9,7 +9,7 @@ const registerResidenceSchema = z
     registration_no: z
       .string()
       .trim()
-      .min(1, "DSHUD NCR Registration No. is required.")
+      .min(1, "DHSUD-NCR Registration No. is required.")
       .max(120),
     email: z.string().trim().email("Enter a valid email address."),
     username: z
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "DSHUD NCR Registration No. does not match any active Residence record. Account cannot be registered.",
+            "DHSUD-NCR Registration No. does not match any active Residence record. Account cannot be registered.",
         },
         { status: 404 }
       )
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "This DSHUD NCR Registration No. is currently inactive. Please contact the HOA administrator.",
+            "This DHSUD-NCR Registration No. is currently inactive. Please contact the HOA administrator.",
         },
         { status: 403 }
       )
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "This DSHUD NCR Registration No. is already registered to an account.",
+            "This DHSUD-NCR Registration No. is already registered to an account.",
         },
         { status: 409 }
       )
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "This DSHUD NCR Registration No. is already registered to an account.",
+            "This DHSUD-NCR Registration No. is already registered to an account.",
         },
         { status: 409 }
       )
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
         user_id: user.uid,
         email,
         username,
-        access_role: 4,
+        access_role: 5,
         dshud_registration_no: matchedResidence.registration_no,
         terms_version: input.terms_version,
         terms_accepted_at: now,

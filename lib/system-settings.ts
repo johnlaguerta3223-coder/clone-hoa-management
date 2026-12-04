@@ -14,9 +14,9 @@ export type SystemSettings = {
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   system_name: "UHVHAI",
-  sub_name: "United Homeowners of Vista Verde",
-  association_name: "Executive Village Association Inc.",
-  address: "Barangay 173, Caloocan City",
+  sub_name: "United Hillcrest Village",
+  association_name: "Homeowners Association, Inc.",
+  address: "Brgy. Congress 173, North Caloocan",
   printer_type: "browser",
   printer_target: "",
   printer_paper_width: "58mm",

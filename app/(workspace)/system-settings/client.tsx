@@ -78,7 +78,7 @@ export function SystemSettingsClient({
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           <ShieldAlert className="size-4 shrink-0 text-amber-600" />
           <span>
-            Only Root / Developer accounts can modify system identity and printer configuration.
+            Only Root accounts can modify system identity and printer configuration.
           </span>
         </div>
       )}

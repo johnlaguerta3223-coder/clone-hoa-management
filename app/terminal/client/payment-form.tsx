@@ -286,6 +286,42 @@ export function PaymentForm({
         <small className="text-[12px] opacity-50">
           Paid months can&apos;t be selected
         </small>
+        {selectedResidence ? (
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { label: "1 Mo", count: 1 },
+                { label: "2 Mos", count: 2 },
+                { label: "Quarterly (3)", count: 3 },
+                { label: "Semi-Annual (6)", count: 6 },
+                { label: "Annual (12)", count: 12 },
+              ] as const
+            ).map((term) => {
+              const yearUnpaid = BILLING_MONTHS.filter(
+                (m) =>
+                  m.endsWith(` ${year}`) &&
+                  !selectedResidence.paid_months.includes(m) &&
+                  !selectedResidence.pending_months.includes(m)
+              )
+              const target = yearUnpaid.slice(0, term.count)
+              return (
+                <Button
+                  key={term.label}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={target.length === 0}
+                  onClick={() => {
+                    onSelectManyMonths(months, false)
+                    onSelectManyMonths(target, true)
+                  }}
+                >
+                  {term.label}
+                </Button>
+              )
+            })}
+          </div>
+        ) : null}
         <MonthPicker
           year={year}
           onYearChange={onYearChange}

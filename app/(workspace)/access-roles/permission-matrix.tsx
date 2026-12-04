@@ -25,7 +25,7 @@ import {
 import { PERMISSION_LABELS } from "@/lib/workspace"
 import { requestJson } from "@/services/api-client"
 
-const roles = [1, 2, 3, 4] as AccessRole[]
+const roles = [1, 2, 3, 4, 5] as AccessRole[]
 const pages = Object.keys(PAGE_ACCESS) as PagePermission[]
 const recordActions: PermissionAction[] = ["view", "add", "edit", "delete"]
 
@@ -356,7 +356,7 @@ export function PermissionMatrix({
                                   disabled={isRoot}
                                   title={
                                     isRoot
-                                      ? "Root / Developer always has all access"
+                                      ? "Root always has all access"
                                       : undefined
                                   }
                                   onClick={() =>

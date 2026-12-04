@@ -58,8 +58,13 @@ export function StatusPanel({
 
   const last = residence.collector_status
 
-  async function handleSave() {
+  async function handleSave(
+    overrideStatus?: CollectorStatus,
+    overrideNotes?: string
+  ) {
     if (saving) return
+    const nextStatus = overrideStatus ?? status
+    const nextNotes = overrideNotes ?? notes
     setSaving(true)
     setError("")
     setSaved(false)
@@ -70,12 +75,13 @@ export function StatusPanel({
           method: "POST",
           body: JSON.stringify({
             residence_id: residence.id,
-            status,
-            notes,
+            status: nextStatus,
+            notes: nextNotes,
           }),
         },
         "Unable to update status."
       )
+      setStatus(nextStatus)
       setSaved(true)
       setNotes("")
       router.refresh()
@@ -178,16 +184,30 @@ export function StatusPanel({
         </p>
       ) : null}
 
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 w-full rounded-xl text-xs font-semibold uppercase"
-        disabled={saving}
-        onClick={handleSave}
-      >
-        {saving ? <Loader2 className="animate-spin" /> : <Send />}
-        Save status
-      </Button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-11 w-full rounded-xl text-xs font-semibold"
+          disabled={saving}
+          onClick={() =>
+            handleSave("For Follow-up", "Unavailable — Revisit Next Sunday")
+          }
+        >
+          Unavailable — Revisit Next Sunday
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full rounded-xl text-xs font-semibold uppercase"
+          disabled={saving}
+          onClick={() => handleSave()}
+        >
+          {saving ? <Loader2 className="animate-spin" /> : <Send />}
+          Save status
+        </Button>
+      </div>
     </div>
   )
 }

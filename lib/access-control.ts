@@ -1,8 +1,9 @@
 export const ACCESS_ROLES = {
-  1: "Root / Developer",
-  2: "Admin",
-  3: "Collector",
-  4: "Residence",
+  1: "Root",
+  2: "Super Admin",
+  3: "Admin",
+  4: "Collector",
+  5: "Residence",
 } as const
 
 export type AccessRole = keyof typeof ACCESS_ROLES
@@ -28,17 +29,18 @@ export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
 export type PermissionMatrix = Record<string, Record<string, boolean>>
 
 export const PAGE_ACCESS = {
-  dashboard: [1, 2, 3, 4],
-  accounts: [1, 2],
-  residence: [1, 2, 3],
-  paymentRecord: [1, 2, 3, 4],
-  collectorPayments: [1, 2, 3],
-  announcements: [1, 2],
-  archiveResidence: [1, 2],
-  termsAndConditions: [1],
-  systemSettings: [1],
-  manageAccessRoles: [1],
-  profile: [1, 2, 3, 4],
+  dashboard: [1, 2, 3, 4, 5],
+  accounts: [1, 2, 3],
+  residence: [1, 2, 3, 4],
+  paymentRecord: [1, 2, 3, 4, 5],
+  collectorPayments: [1, 2, 3, 4],
+  expenses: [1, 2, 3],
+  announcements: [1, 2, 3],
+  archiveResidence: [1, 2, 3],
+  termsAndConditions: [1, 2],
+  systemSettings: [1, 2],
+  manageAccessRoles: [1, 2],
+  profile: [1, 2, 3, 4, 5],
 } as const satisfies Record<string, readonly AccessRole[]>
 
 export type PagePermission = keyof typeof PAGE_ACCESS
@@ -85,12 +87,18 @@ function defaultActionPermission(
   }
 
   if (role === 2) {
+    // Super Admin default: can add, edit, and delete on allowed pages
+    if (page === "dashboard") return false
+    return action === "add" || action === "edit" || action === "delete"
+  }
+
+  if (role === 3) {
     // Admin default: can add and edit on allowed pages, delete false by default
     if (page === "dashboard") return false
     return action === "add" || action === "edit"
   }
 
-  if (role === 3) {
+  if (role === 4) {
     // Collector default: can add (payments) on residence / paymentRecord / collectorPayments and edit own profile
     if (
       page === "residence" ||
@@ -102,7 +110,7 @@ function defaultActionPermission(
     return false
   }
 
-  if (role === 4) {
+  if (role === 5) {
     // Residence default: can edit own profile
     if (page === "profile") return action === "edit"
     return false
@@ -245,14 +253,17 @@ export function buildAccessRolesRecords(
 const LEGACY_ROLES: Record<string, AccessRole> = {
   root: 1,
   developer: 1,
-  prefect: 2,
-  prefec: 2,
-  admin: 2,
-  staff: 3,
-  collector: 3,
-  teacher: 4,
-  residence: 4,
-  student: 4,
+  "super admin": 2,
+  super_admin: 2,
+  superadmin: 2,
+  prefect: 3,
+  prefec: 3,
+  admin: 3,
+  staff: 4,
+  collector: 4,
+  teacher: 5,
+  residence: 5,
+  student: 5,
 }
 
 export function parseAccessRole(value: unknown): AccessRole | null {
@@ -260,19 +271,15 @@ export function parseAccessRole(value: unknown): AccessRole | null {
     typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 1 &&
-    value <= 4
+    value <= 5
   ) {
     return value as AccessRole
-  }
-
-  if (value === 5 || value === "5") {
-    return 4
   }
 
   if (typeof value === "string") {
     const numericRole = Number(value)
 
-    if (Number.isInteger(numericRole) && numericRole >= 1 && numericRole <= 4) {
+    if (Number.isInteger(numericRole) && numericRole >= 1 && numericRole <= 5) {
       return numericRole as AccessRole
     }
 

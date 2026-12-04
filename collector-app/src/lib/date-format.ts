@@ -49,7 +49,7 @@ export function formatManilaTime(date: Date): string {
 
 export function formatManilaDateShort(date: Date): string {
   try {
-    return date.toLocaleDateString("en-PH", {
+    return date.toLocaleDateString("en-US", {
       timeZone: "Asia/Manila",
       year: "numeric",
       month: "short",
@@ -57,6 +57,21 @@ export function formatManilaDateShort(date: Date): string {
     })
   } catch {
     return date.toDateString()
+  }
+}
+
+export function formatManilaDateWithTime(date: Date): string {
+  try {
+    const datePart = formatManilaDateShort(date)
+    const timePart = date.toLocaleTimeString("en-US", {
+      timeZone: "Asia/Manila",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
+    return `${datePart} ${timePart}`
+  } catch {
+    return date.toLocaleString()
   }
 }
 

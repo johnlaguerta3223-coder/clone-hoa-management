@@ -22,7 +22,7 @@ const DEFAULT_HOA_TERMS: Terms = {
   version: "default-v1",
   title: "UHVHAI HOA Terms and Conditions",
   content:
-    "By registering a Residence account in the UHVHAI HOA Management System, you confirm that the DSHUD NCR Registration No. and account details you provide are accurate and belong to your household.\n\n1. Account Responsibility: You are responsible for maintaining the confidentiality of your username and password.\n2. Accurate Information: Residence records and contact information must be kept accurate for official HOA communications.\n3. Community Policies: Use of this portal is subject to the rules, regulations, and policies of the UHVHAI Homeowners Association.\n4. Data Privacy: Information collected is used strictly for HOA administration, homeowner verification, and community management.",
+    "By registering a Residence account in the UHVHAI HOA Management System, you confirm that the DHSUD-NCR Registration No. and account details you provide are accurate and belong to your household.\n\n1. Account Responsibility: You are responsible for maintaining the confidentiality of your username and password.\n2. Accurate Information: Residence records and contact information must be kept accurate for official HOA communications.\n3. Community Policies: Use of this portal is subject to the rules, regulations, and policies of the UHVHAI Homeowners Association.\n4. Data Privacy: Information collected is used strictly for HOA administration, homeowner verification, and community management.",
   published_at: 0,
 }
 

@@ -135,7 +135,7 @@ export function PaymentRecordPageClient({
 
   const canCreate = permissions.canAdd || permissions.canEdit
   const canEdit = permissions.canEdit
-  const canApprove = currentRole <= 2 && permissions.canEdit
+  const canApprove = currentRole <= 3 && permissions.canEdit
 
   const allPayments = useMemo<FlattenedPaymentRow[]>(() => {
     return residences
@@ -739,7 +739,7 @@ export function PaymentRecordPageClient({
                 <dl className="grid gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <dt className="text-xs text-muted-foreground">
-                      DSHUD NCR Registration No.:
+                      DHSUD-NCR Registration No.:
                     </dt>
                     <dd className="mt-0.5 font-semibold text-primary">
                       {selectedPayment.registration_no}
@@ -843,7 +843,7 @@ export function PaymentRecordPageClient({
             <div className="grid gap-4">
               <div className="grid gap-1.5">
                 <Label htmlFor="create-payment-residence">
-                  Select Residence (DSHUD NCR Registration No.)
+                  Select Residence (DHSUD-NCR Registration No.)
                 </Label>
                 <select
                   id="create-payment-residence"

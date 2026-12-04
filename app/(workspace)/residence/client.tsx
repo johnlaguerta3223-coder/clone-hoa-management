@@ -52,7 +52,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { RecordSheet } from "@/components/workspace/record-sheet"
+import { StatementOfAccountButton } from "@/components/workspace/statement-of-account"
 import type { AccessRole, PageActionPermissions } from "@/lib/access-control"
+import {
+  OFFICIAL_BLOCKS,
+  OFFICIAL_STREETS,
+  PAYER_TYPES,
+  PAYMENT_CHANNELS,
+  PROPERTY_TYPES,
+  type PayerType,
+  type PaymentChannel,
+  type PropertyType,
+} from "@/lib/hoa-masterlist"
+import { evaluateHouseholdStanding } from "@/lib/standing"
 import {
   PERMISSION_ACTION_MONTHS,
   type OwnershipType,
@@ -92,6 +104,11 @@ type ResidenceFormValues = {
   suffix_name: string
   no_of_residents: number
   ownership: OwnershipType
+  property_type: PropertyType
+  sticker_number: string
+  sticker_issued_at: string
+  dues_exempt: boolean
+  dues_exempt_reason: string
   two_wheels: number
   four_wheels: number
   eight_wheels: number
@@ -114,6 +131,11 @@ const EMPTY_FORM: ResidenceFormValues = {
   suffix_name: "",
   no_of_residents: 1,
   ownership: "Owner",
+  property_type: "Residential",
+  sticker_number: "",
+  sticker_issued_at: "",
+  dues_exempt: false,
+  dues_exempt_reason: "",
   two_wheels: 0,
   four_wheels: 0,
   eight_wheels: 0,
@@ -176,7 +198,7 @@ function parseImportedResidenceText(text: string): ResidenceFormValues[] {
       return {
         registration_no: String(
           raw.registration_no ??
-            raw["DSHUD NCR Registration No."] ??
+            raw["DHSUD-NCR Registration No."] ??
             raw["Registration No"] ??
             ""
         ).trim(),
@@ -204,6 +226,11 @@ function parseImportedResidenceText(text: string): ResidenceFormValues[] {
         no_of_residents:
           Number(raw.no_of_residents ?? raw["No. of Residents"] ?? 1) || 1,
         ownership,
+        property_type: "Residential" as PropertyType,
+        sticker_number: "",
+        sticker_issued_at: "",
+        dues_exempt: false,
+        dues_exempt_reason: "",
         two_wheels: Number(raw.two_wheels ?? raw["2 Wheels"] ?? 0) || 0,
         four_wheels: Number(raw.four_wheels ?? raw["4 Wheels"] ?? 0) || 0,
         eight_wheels: Number(raw.eight_wheels ?? raw["8 Wheels"] ?? 0) || 0,
@@ -309,6 +336,11 @@ function parseImportedResidenceText(text: string): ResidenceFormValues[] {
         suffix_name,
         no_of_residents: Math.max(0, Number(get(residentsIdx)) || 1),
         ownership,
+        property_type: "Residential" as PropertyType,
+        sticker_number: "",
+        sticker_issued_at: "",
+        dues_exempt: false,
+        dues_exempt_reason: "",
         two_wheels: Math.max(0, Number(get(twoWIdx)) || 0),
         four_wheels: Math.max(0, Number(get(fourWIdx)) || 0),
         eight_wheels: Math.max(0, Number(get(eightWIdx)) || 0),
@@ -332,8 +364,13 @@ export function CreatePaymentForm({
   const [error, setError] = useState("")
   const [periodFrom, setPeriodFrom] = useState<string>("January 2025")
   const [periodTo, setPeriodTo] = useState<string>("December 2026")
+  const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>(
+    currentRole === 4 ? "Collector Terminal (Cash)" : "Office Walk-in (Cash)"
+  )
+  const [paidBy, setPaidBy] = useState<PayerType>("Owner")
+  const [payerName, setPayerName] = useState("")
   const [status, setStatus] = useState<"Paid" | "Pending">(
-    currentRole === 3 ? "Pending" : "Paid"
+    currentRole === 4 ? "Pending" : "Paid"
   )
 
   const applicablePeriod =
@@ -358,11 +395,14 @@ export function CreatePaymentForm({
             applicable_period: applicablePeriod,
             period_from: periodFrom,
             period_to: periodTo,
+            payment_channel: paymentChannel,
+            paid_by: paidBy,
+            payer_name: payerName,
             amount: Number(data.get("amount") ?? 0),
             status:
               currentRole === 1
                 ? status
-                : currentRole === 2
+                : currentRole <= 3
                   ? "Paid"
                   : "Pending",
             paid_at: String(data.get("paid_at") ?? ""),
@@ -395,7 +435,7 @@ export function CreatePaymentForm({
             <Badge variant={status === "Paid" ? "default" : "secondary"}>
               {status} (Root choice)
             </Badge>
-          ) : currentRole === 2 ? (
+          ) : currentRole <= 3 ? (
             <Badge>Paid (Automatic for Admin)</Badge>
           ) : (
             <Badge variant="secondary">Pending (Approval by Admin)</Badge>
@@ -462,6 +502,54 @@ export function CreatePaymentForm({
         </div>
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor="pay-channel">Payment Channel</Label>
+          <select
+            id="pay-channel"
+            value={paymentChannel}
+            onChange={(e) =>
+              setPaymentChannel(e.target.value as PaymentChannel)
+            }
+            disabled={busy}
+            className="h-9 rounded-md border bg-background px-2.5 text-xs"
+          >
+            {PAYMENT_CHANNELS.map((ch) => (
+              <option key={ch} value={ch}>
+                {ch}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="pay-paid-by">Paid By (Per-Lot Billing)</Label>
+          <select
+            id="pay-paid-by"
+            value={paidBy}
+            onChange={(e) => setPaidBy(e.target.value as PayerType)}
+            disabled={busy}
+            className="h-9 rounded-md border bg-background px-2.5 text-xs"
+          >
+            {PAYER_TYPES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid gap-1.5">
+        <Label htmlFor="pay-payer-name">Payer Name (Optional)</Label>
+        <Input
+          id="pay-payer-name"
+          value={payerName}
+          onChange={(e) => setPayerName(e.target.value)}
+          placeholder="Name of owner/tenant who paid"
+          disabled={busy}
+        />
+      </div>
+
       <div className="grid gap-1.5">
         <Label htmlFor="pay-amount">Amount (PHP)</Label>
         <Input
@@ -490,7 +578,7 @@ export function CreatePaymentForm({
 
       {currentRole === 1 && (
         <div className="grid gap-1.5">
-          <Label htmlFor="pay-status">Status (Root / Developer)</Label>
+          <Label htmlFor="pay-status">Status (Root)</Label>
           <select
             id="pay-status"
             name="status"
@@ -510,7 +598,7 @@ export function CreatePaymentForm({
       <div className="grid gap-1.5">
         <Label htmlFor="pay-notes">
           Notes{" "}
-          {currentRole === 3 && (
+          {currentRole === 4 && (
             <span className="text-xs text-muted-foreground">
               (Automatically tagged: For approval by Admin)
             </span>
@@ -520,10 +608,10 @@ export function CreatePaymentForm({
           id="pay-notes"
           name="notes"
           defaultValue={
-            currentRole === 3 ? "For approval by Admin" : ""
+            currentRole === 4 ? "For approval by Admin" : ""
           }
           placeholder={
-            currentRole === 3
+            currentRole === 4
               ? "For approval by Admin"
               : "Optional payment note"
           }
@@ -605,7 +693,7 @@ export function EditPaymentDialog({
             period_to: periodTo,
             amount: Number(amount),
             paid_at: paidAt,
-            status: currentRole === 3 ? "Pending" : status,
+            status: currentRole === 4 ? "Pending" : status,
             notes,
           }),
         },
@@ -724,7 +812,7 @@ export function EditPaymentDialog({
             </div>
           </div>
 
-          {currentRole <= 2 && (
+          {currentRole <= 3 && (
             <div className="grid gap-1.5">
               <Label htmlFor="edit-pay-status">Status</Label>
               <select
@@ -919,7 +1007,7 @@ function PaymentHistoryTable({
     useState<ResidencePaymentRecord | null>(null)
   const [logsPayment, setLogsPayment] =
     useState<ResidencePaymentRecord | null>(null)
-  const canApprove = currentRole <= 2 && canEdit
+  const canApprove = currentRole <= 3 && canEdit
 
   async function approvePayment(paymentId: string) {
     if (approvingId) return
@@ -1258,12 +1346,14 @@ export function ResidenceDetailsView({
     .filter(Boolean)
     .join(", ")
 
+  const standing = evaluateHouseholdStanding(residence)
+
   return (
     <div className="mb-4 grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-muted/20 p-5">
         <div className="min-w-0">
           <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            DSHUD NCR Registration No.
+            DHSUD-NCR Registration No.
           </p>
           <h3 className="mt-0.5 text-xl font-bold break-words text-primary">
             {residence.registration_no}
@@ -1274,9 +1364,32 @@ export function ResidenceDetailsView({
             <span className="font-medium text-foreground">
               {residence.added_by}
             </span>
+            {residence.property_type ? ` · ${residence.property_type}` : ""}
+            {residence.sticker_number
+              ? ` · Gate Sticker #${residence.sticker_number}`
+              : ""}
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <Badge variant={standing.badgeVariant}>{standing.standing}</Badge>
+            <Badge variant={standing.voting ? "secondary" : "destructive"}>
+              Voting: {standing.voting ? "Yes" : "No"}
+            </Badge>
+            <Badge variant={standing.candidacy ? "secondary" : "destructive"}>
+              Candidacy: {standing.candidacy ? "Yes" : "No"}
+            </Badge>
+            <Badge
+              variant={
+                standing.facilityUse === "Eligible"
+                  ? "secondary"
+                  : "destructive"
+              }
+            >
+              Facility: {standing.facilityUse}
+            </Badge>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <StatementOfAccountButton residence={residence} />
           {canCreatePayment && (
             <Button
               type="button"
@@ -1286,7 +1399,7 @@ export function ResidenceDetailsView({
               <CirclePlus /> Add payment
             </Button>
           )}
-          <Badge>{residence.ownership}</Badge>
+          <Badge variant="secondary">{residence.ownership}</Badge>
           <Badge variant={residence.active ? "default" : "secondary"}>
             {residence.active ? "Active" : "Inactive"}
           </Badge>
@@ -1366,7 +1479,7 @@ export function ResidenceDetailsView({
               <dl className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted-foreground">
-                    DSHUD NCR Registration No.:
+                    DHSUD-NCR Registration No.:
                   </dt>
                   <dd className="mt-0.5 font-medium break-words">
                     <DisplayValue value={residence.registration_no} />
@@ -1692,7 +1805,7 @@ export function ResidenceDetailsView({
             <section className="overflow-x-auto rounded-xl border">
               <div className="border-b bg-muted/30 px-4 py-3">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Residence Audit Logs (Root / Developer Only)
+                  Residence Audit Logs (Root Only)
                 </p>
               </div>
               <table className="w-full min-w-[600px] text-sm">
@@ -1833,13 +1946,13 @@ function ResidenceFormDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor="res-reg-no">
-                DSHUD NCR Registration No. (Primary)
+                DHSUD-NCR Registration No. (Primary)
               </Label>
               <Input
                 id="res-reg-no"
                 value={form.registration_no}
                 onChange={(e) => updateField("registration_no", e.target.value)}
-                placeholder="e.g. DSHUD-NCR-2026-0001"
+                placeholder="e.g. DHSUD-NCR-2026-0001"
                 disabled={busy}
                 required
               />
@@ -1868,14 +1981,25 @@ function ResidenceFormDialog({
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="res-street">Street</Label>
-              <Input
+              <Label htmlFor="res-street">Street (22 Official Streets)</Label>
+              <select
                 id="res-street"
                 value={form.street}
                 onChange={(e) => updateField("street", e.target.value)}
-                placeholder="e.g. Narra Street"
                 disabled={busy}
-              />
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Select street…</option>
+                {form.street &&
+                  !(OFFICIAL_STREETS as readonly string[]).includes(
+                    form.street
+                  ) && <option value={form.street}>{form.street}</option>}
+                {OFFICIAL_STREETS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid gap-1.5">
@@ -1884,20 +2008,30 @@ function ResidenceFormDialog({
                 id="res-house-no"
                 value={form.house_number}
                 onChange={(e) => updateField("house_number", e.target.value)}
-                placeholder="e.g. #12"
+                placeholder="e.g. 12"
                 disabled={busy}
               />
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="res-blk">Blk</Label>
-              <Input
+              <Label htmlFor="res-blk">Block (1–23)</Label>
+              <select
                 id="res-blk"
                 value={form.blk}
                 onChange={(e) => updateField("blk", e.target.value)}
-                placeholder="e.g. Blk 5"
                 disabled={busy}
-              />
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Select block…</option>
+                {form.blk && !OFFICIAL_BLOCKS.includes(form.blk) && (
+                  <option value={form.blk}>Block {form.blk}</option>
+                )}
+                {OFFICIAL_BLOCKS.map((b) => (
+                  <option key={b} value={b}>
+                    Block {b}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid gap-1.5">
@@ -1906,9 +2040,79 @@ function ResidenceFormDialog({
                 id="res-lot"
                 value={form.lot}
                 onChange={(e) => updateField("lot", e.target.value)}
-                placeholder="e.g. Lot 10"
+                placeholder="e.g. 10"
                 disabled={busy}
               />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="res-property-type">Property Classification</Label>
+              <select
+                id="res-property-type"
+                value={form.property_type}
+                onChange={(e) =>
+                  updateField("property_type", e.target.value as PropertyType)
+                }
+                disabled={busy}
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+              >
+                {PROPERTY_TYPES.map((pt) => (
+                  <option key={pt} value={pt}>
+                    {pt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="res-sticker">
+                Gate Sticker # (UHVHAI MEMBER NUMBER 001+)
+              </Label>
+              <Input
+                id="res-sticker"
+                value={form.sticker_number}
+                onChange={(e) => updateField("sticker_number", e.target.value)}
+                placeholder="e.g. 001 (Good Standing only)"
+                disabled={busy}
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="res-sticker-date">Sticker Date Issued</Label>
+              <Input
+                id="res-sticker-date"
+                type="date"
+                value={form.sticker_issued_at}
+                onChange={(e) =>
+                  updateField("sticker_issued_at", e.target.value)
+                }
+                disabled={busy}
+              />
+            </div>
+
+            <div className="grid gap-1.5 sm:col-span-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                <input
+                  type="checkbox"
+                  checked={form.dues_exempt}
+                  onChange={(e) => updateField("dues_exempt", e.target.checked)}
+                  disabled={busy}
+                />
+                <span>
+                  Dues Offset / Exempt (e.g. Gate 2 &amp; Gate 3 electricity
+                  offset — stays Good Standing)
+                </span>
+              </label>
+              {form.dues_exempt && (
+                <Input
+                  value={form.dues_exempt_reason}
+                  onChange={(e) =>
+                    updateField("dues_exempt_reason", e.target.value)
+                  }
+                  placeholder="Reason (e.g. Gate 2 Electricity Offset)"
+                  disabled={busy}
+                />
+              )}
             </div>
           </div>
 
@@ -2137,8 +2341,8 @@ function ImportResidenceDialog({
 
   function downloadTemplate() {
     const csv = [
-      "DSHUD NCR Registration No.,First Name,Middle Name,Last Name,Suffix Name,Name,Contact,Email,Subdivision,Barangay,Street,House Number,Blk,Lot,No. of Residents,Ownership,2 Wheels,4 Wheels,8 Wheels",
-      "DSHUD-NCR-2026-0001,Juan,Santos,Dela Cruz,,Juan Santos Dela Cruz,09171234567,juan@example.com,Hillcrest,Barangay 173 NCR-Caloocan City,Narra St.,12,5,10,4,Owner,1,1,0",
+      "DHSUD-NCR Registration No.,First Name,Middle Name,Last Name,Suffix Name,Name,Contact,Email,Subdivision,Barangay,Street,House Number,Blk,Lot,No. of Residents,Ownership,2 Wheels,4 Wheels,8 Wheels",
+      "DHSUD-NCR-2026-0001,Juan,Santos,Dela Cruz,,Juan Santos Dela Cruz,09171234567,juan@example.com,Hillcrest,Barangay 173 NCR-Caloocan City,Narra St.,12,5,10,4,Owner,1,1,0",
     ].join("\n")
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     const url = URL.createObjectURL(blob)
@@ -2181,7 +2385,7 @@ function ImportResidenceDialog({
           <DialogTitle>Import residence data</DialogTitle>
           <DialogDescription>
             Upload a CSV or JSON file (or paste spreadsheet rows) to save
-            residence records keyed by DSHUD NCR Registration No.
+            residence records keyed by DHSUD-NCR Registration No.
           </DialogDescription>
         </DialogHeader>
 
@@ -2217,7 +2421,7 @@ function ImportResidenceDialog({
               id="import-paste"
               value={rawText}
               onChange={(e) => handleParse(e.target.value)}
-              placeholder="DSHUD NCR Registration No.,First Name,Middle Name,Last Name,Suffix Name,Name,Contact,Email,Subdivision,Barangay,No. of Residents,Ownership,2 Wheels,4 Wheels,8 Wheels"
+              placeholder="DHSUD-NCR Registration No.,First Name,Middle Name,Last Name,Suffix Name,Name,Contact,Email,Subdivision,Barangay,No. of Residents,Ownership,2 Wheels,4 Wheels,8 Wheels"
               className="min-h-32 w-full rounded-md border bg-background p-3 font-mono text-xs"
               disabled={busy}
             />
@@ -2232,7 +2436,7 @@ function ImportResidenceDialog({
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b bg-muted/40 text-left">
-                      <th className="p-2">DSHUD NCR Registration No.</th>
+                      <th className="p-2">DHSUD-NCR Registration No.</th>
                       <th className="p-2">Name</th>
                       <th className="p-2">Email</th>
                       <th className="p-2">Ownership</th>
@@ -2412,7 +2616,7 @@ function ResidenceRowActions({
       {view && (
         <RecordSheet
           title="Residence details"
-          description="Complete DSHUD NCR residence registration, payment records, map location, and logs."
+          description="Complete DHSUD-NCR residence registration, payment records, map location, and logs."
           onClose={() => setView(false)}
         >
           <ResidenceDetailsView
@@ -2456,6 +2660,11 @@ function ResidenceRowActions({
             suffix_name: residence.suffix_name,
             no_of_residents: residence.no_of_residents,
             ownership: residence.ownership,
+            property_type: residence.property_type ?? "Residential",
+            sticker_number: residence.sticker_number ?? "",
+            sticker_issued_at: residence.sticker_issued_at ?? "",
+            dues_exempt: residence.dues_exempt === true,
+            dues_exempt_reason: residence.dues_exempt_reason ?? "",
             two_wheels: residence.two_wheels,
             four_wheels: residence.four_wheels,
             eight_wheels: residence.eight_wheels,
@@ -2539,7 +2748,7 @@ export function ResidenceClient({
   const columns: ColumnDef<ResidenceRecord>[] = [
     {
       accessorKey: "registration_no",
-      header: "DSHUD NCR Registration No.",
+      header: "DHSUD-NCR Registration No.",
       cell: ({ row }) => (
         <span className="font-mono text-xs font-medium text-primary">
           {row.original.registration_no}
@@ -2618,6 +2827,15 @@ export function ResidenceClient({
       ),
     },
     {
+      id: "standing",
+      header: "Standing",
+      accessorFn: (r) => evaluateHouseholdStanding(r).standing,
+      cell: ({ row }) => {
+        const st = evaluateHouseholdStanding(row.original)
+        return <Badge variant={st.badgeVariant}>{st.standing}</Badge>
+      },
+    },
+    {
       id: "status",
       header: "Status",
       accessorFn: (r) => (r.active ? "Active" : "Inactive"),
@@ -2670,7 +2888,7 @@ export function ResidenceClient({
       {selectedResidence && permissions.canView && (
         <RecordSheet
           title="Residence details"
-          description="Complete DSHUD NCR residence registration, payment records, map location, and logs."
+          description="Complete DHSUD-NCR residence registration, payment records, map location, and logs."
           onClose={() => setSelectedResidenceId(null)}
         >
           <ResidenceDetailsView
@@ -2685,7 +2903,7 @@ export function ResidenceClient({
       {createOpen && (
         <ResidenceFormDialog
           title="Create residence"
-          description="Register a new residence record with its DSHUD NCR Registration No."
+          description="Register a new residence record with its DHSUD-NCR Registration No."
           initial={EMPTY_FORM}
           onClose={() => setCreateOpen(false)}
           onSaved={() => {

@@ -40,16 +40,11 @@ export async function GET(request: Request) {
           .filter(
             (s): s is string => typeof s === "string" && s.trim().length > 0
           )
-          .map((s) => s.trim().toLowerCase())
+          .map((s) => s.trim())
       : []
 
-    const residences = residencesRaw.filter((item) => {
-      if (item.is_deleted !== 0) return false
-      if (assignedStreets.length > 0) {
-        return assignedStreets.includes((item.street ?? "").trim().toLowerCase())
-      }
-      return true
-    })
+    // Return all active residences + assignedStreets so collectors can search all if covering an absent teammate
+    const residences = residencesRaw.filter((item) => item.is_deleted === 0)
     const currentMonth = currentBillingMonthLabel()
 
     const terminalResidences = residences
@@ -84,6 +79,7 @@ export async function GET(request: Request) {
 
     return Response.json({
       residences: terminalResidences,
+      assignedStreets,
       currentMonth,
       collectorName: session.name || session.email,
       collectorEmail: session.email,

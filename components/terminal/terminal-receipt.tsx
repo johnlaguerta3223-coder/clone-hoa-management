@@ -15,6 +15,10 @@ export type TerminalReceiptData = {
   paid_at: string
   created_at: number
   status: "Paid"
+  channel?: string
+  good_standing?: boolean
+  standing?: string
+  overdue_remaining?: number
   collector_name: string
   notes: string
   residence: {
@@ -94,10 +98,14 @@ export function TerminalReceipt({
     resolvePaymentReceiptBreakdown(data)
 
   const systemName = settings?.system_name || "UHVHAI"
-  const subName = settings?.sub_name || "United Homeowners of Vista Verde"
-  const assocName = settings?.association_name || "Executive Village Association Inc."
-  const address = settings?.address || "Barangay 173, Caloocan City"
+  const subName = settings?.sub_name || "United Hillcrest Village"
+  const assocName =
+    settings?.association_name || "Homeowners Association, Inc."
+  const address = settings?.address || "Brgy. Congress 173, North Caloocan"
   const symbol = settings?.currency_symbol || "PHP"
+  const channel = data.channel || "Field Collector (Cash)"
+  const isGoodStanding = data.good_standing !== false
+  const standingLabel = data.standing || (isGoodStanding ? "GOOD STANDING (Q)" : "LATE")
 
   return (
     <div
@@ -115,6 +123,7 @@ export function TerminalReceipt({
           <p className="text-[10px] font-semibold uppercase">{subName}</p>
         ) : null}
         {assocName ? <p className="text-[10px]">{assocName}</p> : null}
+        <p className="text-[10px]">Since 1990</p>
         {address ? <p className="text-[10px]">{address}</p> : null}
         <Divider />
         <p className="text-xs font-bold tracking-[0.2em] text-neutral-900">
@@ -187,16 +196,64 @@ export function TerminalReceipt({
       ) : null}
 
       <Divider />
+      <Row label="Channel" value={channel} />
+      <Row label="Standing" value={standingLabel} strong />
       <Row label="Collector" value={data.collector_name} strong />
       {data.notes ? <Row label="Notes" value={data.notes} /> : null}
 
       <Divider />
       <div className="text-center text-[10px]">
-        <p className="font-semibold">Thank you for your payment!</p>
-        <p>Please keep this receipt for your records.</p>
+        <p className="font-semibold">Homeowner&apos;s Copy — Keep Safe</p>
+        <p>Thank you for supporting UHVHAI!</p>
         <p className="mt-2 tracking-[0.3em]">||| || ||| | |||| ||</p>
         <p>{data.reference_no}</p>
       </div>
+
+      {isGoodStanding ? (
+        <>
+          <div className="my-3 border-t-2 border-dashed border-neutral-500 pt-2 text-center text-[10px] font-semibold tracking-wider text-neutral-600">
+            - - ✂ TEAR HERE (RAFFLE STUB) - -
+          </div>
+          <div className="rounded border border-dashed border-neutral-500 bg-white/80 p-2.5">
+            <div className="text-center">
+              <p className="text-xs font-black tracking-wider text-neutral-900">
+                {systemName} EVENT RAFFLE TICKET
+              </p>
+              <p className="text-[9.5px] text-neutral-600">
+                (Quarterly Birthday / Fiesta / Christmas)
+              </p>
+            </div>
+            <Divider />
+            <Row label="TICKET #" value={data.reference_no} strong />
+            <Row label="Name" value={data.residence.name.toUpperCase()} strong />
+            <Row label="DHSUD-NCR" value={data.residence.registration_no} />
+            <Row label="Address" value={data.residence.address || "—"} />
+            <Row label="Standing" value={`${standingLabel} ✓`} strong />
+            <Row label="Date" value={date} />
+            <Divider />
+            <div className="text-center text-[9.5px] leading-snug text-neutral-700">
+              <p className="font-semibold">
+                Drop this stub at the HOA Raffle Box during sponsored HOA events.
+              </p>
+              <p>Valid for Good Standing (Q) members only.</p>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3 rounded border border-dashed border-neutral-400 p-2 text-center text-[9.5px] leading-snug text-neutral-600">
+          <p className="font-semibold text-neutral-800">
+            Good Standing Raffle Ticket Locked
+          </p>
+          <p>
+            Settle remaining{" "}
+            {data.overdue_remaining
+              ? `${data.overdue_remaining} unpaid month(s)`
+              : "unpaid dues"}{" "}
+            to unlock your Official Receipt Raffle Ticket Stub &amp; Good
+            Standing privileges.
+          </p>
+        </div>
+      )}
     </div>
   )
 }

@@ -32,16 +32,12 @@ export default async function TerminalPage() {
   const assignedStreets = Array.isArray(rawAssigned)
     ? rawAssigned
         .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
-        .map((s) => s.trim().toLowerCase())
+        .map((s) => s.trim())
     : []
 
-  const residences = residencesRaw.filter((item) => {
-    if (item.is_deleted !== 0) return false
-    if (assignedStreets.length > 0) {
-      return assignedStreets.includes((item.street ?? "").trim().toLowerCase())
-    }
-    return true
-  })
+  // Keep all active residences available so any collector can search & collect
+  // across the entire village if another collector is absent.
+  const residences = residencesRaw.filter((item) => item.is_deleted === 0)
   const currentMonth = currentBillingMonthLabel()
 
   const terminalResidences: TerminalResidence[] = residences
@@ -76,6 +72,7 @@ export default async function TerminalPage() {
   return (
     <TerminalClient
       residences={terminalResidences}
+      assignedStreets={assignedStreets}
       currentMonth={currentMonth}
       collectorName={session.name || session.email}
       collectorEmail={session.email}

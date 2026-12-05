@@ -34,13 +34,54 @@ import {
 
 export type { TerminalResidence } from "./types"
 
+export const DESIGNATED_STREETS_FILTER = "__DESIGNATED__"
+
+function normalizeStreetKey(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\b(street|st\.?)\b/g, "")
+    .replace(/\bmalugay\b/g, "malugai")
+    .replace(/\bbanayo\b/g, "banuyo")
+    .replace(/\bacasia\b/g, "acacia")
+    .replace(/\btangulie\b/g, "tanguile")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function streetMatchesTarget(residenceStreet: string, targetStreet: string) {
+  const resKey = normalizeStreetKey(residenceStreet)
+  const targetKey = normalizeStreetKey(targetStreet)
+  if (!resKey || !targetKey) return false
+  if (resKey === targetKey) return true
+  // Handle Narra variants (e.g., "Narra", "Narra St. P3", "Narra 1 & 2", "Narra 3")
+  if (targetKey.startsWith("narra") && resKey.startsWith("narra")) {
+    if (targetKey.includes("3")) {
+      return resKey.includes("3") || resKey.includes("p3")
+    }
+    if (targetKey.includes("1") || targetKey.includes("2")) {
+      return (
+        resKey === "narra" ||
+        resKey.includes("1") ||
+        resKey.includes("2") ||
+        resKey.includes("p1") ||
+        resKey.includes("p2")
+      )
+    }
+    return true
+  }
+  return resKey.includes(targetKey) || targetKey.includes(resKey)
+}
+
 export function TerminalClient({
   residences,
+  assignedStreets = [],
   currentMonth,
   collectorName,
   systemSettings,
 }: {
   residences: TerminalResidence[]
+  assignedStreets?: string[]
   currentMonth: string
   collectorName: string
   collectorEmail: string
@@ -114,6 +155,45 @@ export function TerminalClient({
     )
   }, [sortedResidences])
 
+  const designatedStreetSummaries = useMemo<StreetSummary[]>(() => {
+    return assignedStreets.map((assignedName) => {
+      let total = 0
+      let unpaid = 0
+      for (const res of sortedResidences) {
+        if (!streetMatchesTarget(normalizeStreet(res.street), assignedName)) {
+          continue
+        }
+        total += 1
+        const unpaidCount =
+          BILLING_MONTHS.length -
+          res.paid_months.length -
+          res.pending_months.length
+        if (unpaidCount > 0) unpaid += 1
+      }
+      return { name: assignedName, total, unpaid }
+    })
+  }, [assignedStreets, sortedResidences])
+
+  const otherStreets = useMemo<StreetSummary[]>(() => {
+    if (!assignedStreets.length) return availableStreets
+    return availableStreets.filter(
+      (st) =>
+        !assignedStreets.some((assigned) =>
+          streetMatchesTarget(st.name, assigned)
+        )
+    )
+  }, [availableStreets, assignedStreets])
+
+  const matchesActiveStreetFilter = (street: string) => {
+    if (!selectedStreet) return true
+    if (selectedStreet === DESIGNATED_STREETS_FILTER) {
+      return assignedStreets.some((assigned) =>
+        streetMatchesTarget(street, assigned)
+      )
+    }
+    return streetMatchesTarget(street, selectedStreet)
+  }
+
   const overdueCount = useMemo(
     () => residences.filter((r) => r.overdue_months.length > 0).length,
     [residences]
@@ -122,7 +202,7 @@ export function TerminalClient({
   const residencesByStreet = useMemo(() => {
     const filtered = sortedResidences.filter(
       (r) =>
-        (!selectedStreet || normalizeStreet(r.street) === selectedStreet) &&
+        matchesActiveStreetFilter(normalizeStreet(r.street)) &&
         (!overdueOnly || r.overdue_months.length > 0)
     )
 
@@ -134,12 +214,12 @@ export function TerminalClient({
       groups.set(street, list)
     }
     return Array.from(groups.entries())
-  }, [sortedResidences, selectedStreet, overdueOnly])
+  }, [sortedResidences, selectedStreet, overdueOnly, assignedStreets])
 
   const residenceOptions = useMemo(() => {
     const list = sortedResidences.filter(
       (r) =>
-        (!selectedStreet || normalizeStreet(r.street) === selectedStreet) &&
+        matchesActiveStreetFilter(normalizeStreet(r.street)) &&
         (!overdueOnly || r.overdue_months.length > 0)
     )
 
@@ -159,6 +239,8 @@ export function TerminalClient({
         value: res.id,
         label: [
           res.name,
+          streetName ? `· ${streetName}` : "",
+          location ? `(${location})` : "",
           unpaidCount <= 0
             ? "• fully paid"
             : res.overdue_months.length
@@ -171,7 +253,7 @@ export function TerminalClient({
         disabled: unpaidCount <= 0,
       }
     })
-  }, [sortedResidences, selectedStreet, overdueOnly])
+  }, [sortedResidences, selectedStreet, overdueOnly, assignedStreets])
 
   const sortedMonths = useMemo(() => sortMonths(months), [months])
   const promo = useMemo(
@@ -383,7 +465,11 @@ export function TerminalClient({
               residenceId={residenceId}
               selectedResidence={selectedResidence}
               residenceOptions={residenceOptions}
-              selectedStreet={selectedStreet}
+              selectedStreet={
+                selectedStreet === DESIGNATED_STREETS_FILTER
+                  ? "My Designated Streets"
+                  : selectedStreet
+              }
               streetCount={availableStreets.length}
               year={year}
               months={months}
@@ -455,7 +541,10 @@ export function TerminalClient({
       <StreetsSidebar
         open={streetSidebarOpen}
         onOpenChange={setStreetSidebarOpen}
-        availableStreets={availableStreets}
+        collectorName={collectorName}
+        designatedStreets={designatedStreetSummaries}
+        otherStreets={otherStreets}
+        designatedFilterValue={DESIGNATED_STREETS_FILTER}
         totalResidences={sortedResidences.length}
         selectedStreet={selectedStreet}
         onSelectStreet={setSelectedStreet}

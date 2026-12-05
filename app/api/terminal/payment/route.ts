@@ -244,6 +244,14 @@ export async function POST(request: Request) {
       updated_by: session.userId,
     })
 
+    const overdueRemaining = duesAfterPayment.overdue_months.length
+    const isGoodStanding = residence.dues_exempt === true || overdueRemaining === 0
+    const standingLabel = isGoodStanding
+      ? "GOOD STANDING (Q)"
+      : overdueRemaining >= 3
+        ? "DELINQUENT"
+        : "LATE"
+
     return Response.json({
       success: true,
       receipt: {
@@ -260,6 +268,10 @@ export async function POST(request: Request) {
         paid_at: manilaDate,
         created_at: now,
         status: "Paid",
+        channel: "Field Collector (Cash)",
+        good_standing: isGoodStanding,
+        standing: standingLabel,
+        overdue_remaining: overdueRemaining,
         collector_name: collectorName,
         notes,
       },

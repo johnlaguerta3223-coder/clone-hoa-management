@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { getSessionFromToken, SESSION_COOKIE_NAME } from "@/lib/session-token"
 
-const COLLECTOR_ROLE = 3
+const COLLECTOR_ROLE = 4
 const TERMINAL_PATH = "/terminal"
 
 export async function proxy(request: NextRequest) {
@@ -52,6 +52,7 @@ export const config = {
     "/residence/:path*",
     "/payment-record/:path*",
     "/collector-payments/:path*",
+    "/expenses/:path*",
     "/announcements/:path*",
     "/archive-residence/:path*",
     "/terms-and-conditions/:path*",

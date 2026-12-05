@@ -154,14 +154,51 @@ export function buildReceiptText(
   }
   lines.push(div)
 
+  const systemName = settings?.system_name || "UHVHAI"
+  const channel = data.channel || "Field Collector (Cash)"
+  const isGoodStanding = data.good_standing !== false
+  const standingLabel =
+    data.standing || (isGoodStanding ? "GOOD STANDING (Q)" : "LATE")
+
+  lines.push(row("Channel:", channel))
+  lines.push(row("Standing:", standingLabel))
   lines.push(row("Collector:", data.collector_name))
   if (data.notes) {
     lines.push(row("Notes:", data.notes))
   }
   lines.push(div)
 
-  lines.push(padBoth("Thank you for your payment!"))
-  lines.push(padBoth("Please keep this receipt."))
+  lines.push(padBoth("Homeowner's Copy - Keep Safe"))
+  lines.push(padBoth("Thank you for supporting UHVHAI!"))
+
+  if (isGoodStanding) {
+    const dbl = "=".repeat(width)
+    lines.push("")
+    lines.push(padBoth("-- TEAR HERE (RAFFLE STUB) --"))
+    lines.push("")
+    lines.push(dbl)
+    lines.push(padBoth(`${systemName} EVENT RAFFLE TICKET`))
+    lines.push(padBoth("(Quarterly / Fiesta / Xmas)"))
+    lines.push(div)
+    lines.push(row("TICKET #:", data.reference_no))
+    lines.push(row("Name:", data.residence.name.toUpperCase()))
+    lines.push(row("DHSUD-NCR:", data.residence.registration_no))
+    if (data.residence.address) {
+      lines.push(row("Address:", data.residence.address))
+    }
+    lines.push(row("Standing:", `${standingLabel} [OK]`))
+    lines.push(row("Date:", dateStr))
+    lines.push(div)
+    lines.push(padBoth("Drop this stub at the HOA"))
+    lines.push(padBoth("Raffle Box during HOA Events."))
+    lines.push(padBoth("Valid for Good Standing only."))
+    lines.push(dbl)
+  } else {
+    lines.push(div)
+    lines.push(padBoth("Settle unpaid dues to unlock"))
+    lines.push(padBoth("Good Standing Raffle Ticket!"))
+  }
+
   lines.push("\n\n\n\n")
 
   return lines.join("\n")
@@ -306,6 +343,14 @@ export function buildEscPosBytes(
   }
   writeText(div + "\n")
 
+  const systemName = settings?.system_name || "UHVHAI"
+  const channel = data.channel || "Field Collector (Cash)"
+  const isGoodStanding = data.good_standing !== false
+  const standingLabel =
+    data.standing || (isGoodStanding ? "GOOD STANDING (Q)" : "LATE")
+
+  writeText(row("Channel:", channel))
+  writeText(row("Standing:", standingLabel))
   writeText(row("Collector:", data.collector_name))
   if (data.notes) {
     writeText(row("Notes:", data.notes))
@@ -314,8 +359,42 @@ export function buildEscPosBytes(
 
   // Footer: Center Align
   bytes.push(0x1b, 0x61, 0x01)
-  writeText("Thank you for your payment!\n")
-  writeText("Please keep this receipt.\n")
+  writeText("Homeowner's Copy - Keep Safe\n")
+  writeText("Thank you for supporting UHVHAI!\n")
+
+  if (isGoodStanding) {
+    const dbl = "=".repeat(width)
+    writeText("\n")
+    writeText("-- TEAR HERE (RAFFLE STUB) --\n")
+    writeText("\n")
+    writeText(dbl + "\n")
+    bytes.push(0x1b, 0x45, 0x01)
+    writeText(`${systemName} EVENT RAFFLE TICKET\n`)
+    bytes.push(0x1b, 0x45, 0x00)
+    writeText("(Quarterly / Fiesta / Xmas)\n")
+    writeText(div + "\n")
+
+    bytes.push(0x1b, 0x61, 0x00)
+    writeText(row("TICKET #:", data.reference_no))
+    writeText(row("Name:", data.residence.name.toUpperCase()))
+    writeText(row("DHSUD-NCR:", data.residence.registration_no))
+    if (data.residence.address) {
+      writeText(row("Address:", data.residence.address))
+    }
+    writeText(row("Standing:", `${standingLabel} [OK]`))
+    writeText(row("Date:", dateStr))
+    writeText(div + "\n")
+
+    bytes.push(0x1b, 0x61, 0x01)
+    writeText("Drop this stub at the HOA\n")
+    writeText("Raffle Box during HOA Events.\n")
+    writeText("Valid for Good Standing only.\n")
+    writeText(dbl + "\n")
+  } else {
+    writeText(div + "\n")
+    writeText("Settle unpaid dues to unlock\n")
+    writeText("Good Standing Raffle Ticket!\n")
+  }
 
   // Feed 4 lines + Cut
   bytes.push(0x1b, 0x64, 0x04)

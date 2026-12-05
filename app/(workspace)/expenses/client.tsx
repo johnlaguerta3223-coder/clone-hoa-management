@@ -351,8 +351,8 @@ export function ExpensesClient({
           <CardContent>
             <p className="text-2xl font-bold">{expenses.length}</p>
             <CardDescription className="mt-1 text-xs">
-              Guards, utility, streetlights, office, Gate 1, covered court &amp;
-              repairs
+              Guards, utility, streetlights, office, Gates 1–3, covered court &amp;
+              projects
             </CardDescription>
           </CardContent>
         </Card>

@@ -18,7 +18,10 @@ import type { StreetSummary, TerminalResidence } from "./types"
 export function StreetsSidebar({
   open,
   onOpenChange,
-  availableStreets,
+  collectorName,
+  designatedStreets,
+  otherStreets,
+  designatedFilterValue,
   totalResidences,
   selectedStreet,
   onSelectStreet,
@@ -28,7 +31,10 @@ export function StreetsSidebar({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  availableStreets: StreetSummary[]
+  collectorName: string
+  designatedStreets: StreetSummary[]
+  otherStreets: StreetSummary[]
+  designatedFilterValue: string
   totalResidences: number
   selectedStreet: string
   onSelectStreet: (street: string) => void
@@ -36,6 +42,8 @@ export function StreetsSidebar({
   selectedResidenceId: string
   onSelectResidence: (id: string) => void
 }) {
+  const designatedTotal = designatedStreets.reduce((sum, s) => sum + s.total, 0)
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -44,54 +52,129 @@ export function StreetsSidebar({
       >
         <SheetHeader className="shrink-0 border-b px-4 py-4">
           <SheetTitle className="flex items-center gap-2 text-xs font-semibold">
-            UHVHAI MANAGEMENT SYSTEM
+            UHVHAI TRANSACTION TERMINAL
           </SheetTitle>
-          {/* <SheetDescription className="text-xs">
-            Browse all available streets and select residents sorted per street.
-          </SheetDescription> */}
+          <SheetDescription className="text-[11px]">
+            Collector: <span className="font-semibold text-foreground">{collectorName}</span>
+          </SheetDescription>
         </SheetHeader>
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="space-y-4 p-4 pb-8">
-            {/* All Available Streets */}
-            <div className="space-y-2">
+            {/* Search All Override (For Covering Absent Collectors) */}
+            <div className="space-y-1.5">
               <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                Streets
+                Quick Scope
               </p>
-              <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => onSelectStreet("")}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  selectedStreet === ""
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "bg-muted/40 text-foreground hover:bg-muted"
+                }`}
+              >
+                <span>All Streets (Search All)</span>
+                <span className="text-[10px] opacity-85">{totalResidences}</span>
+              </button>
+
+              {designatedStreets.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => onSelectStreet("")}
+                  onClick={() => onSelectStreet(designatedFilterValue)}
                   className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
-                    selectedStreet === ""
+                    selectedStreet === designatedFilterValue
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "bg-muted/40 text-foreground hover:bg-muted"
+                      : "border-emerald-300 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-100/70 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
                   }`}
                 >
-                  <span>All Streets</span>
+                  <span>My Designated Streets ({designatedStreets.length})</span>
+                  <span className="text-[10px] opacity-85">{designatedTotal}</span>
                 </button>
-
-                {availableStreets.map((st) => {
-                  const active = selectedStreet === st.name
-                  return (
-                    <button
-                      key={st.name}
-                      type="button"
-                      onClick={() => onSelectStreet(st.name)}
-                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "bg-background text-foreground hover:bg-muted/60"
-                      }`}
-                    >
-                      <span className="truncate pr-2 font-semibold">
-                        {st.name}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+              ) : null}
             </div>
+
+            {/* Designated Streets for This Collector */}
+            {designatedStreets.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-bold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
+                    My Designated Streets
+                  </p>
+                  <Badge
+                    variant="secondary"
+                    className="bg-emerald-100 text-[10px] text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                  >
+                    Assigned
+                  </Badge>
+                </div>
+                <div className="space-y-1.5">
+                  {designatedStreets.map((st) => {
+                    const active = selectedStreet === st.name
+                    return (
+                      <button
+                        key={st.name}
+                        type="button"
+                        onClick={() => onSelectStreet(st.name)}
+                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-emerald-200/80 bg-background text-foreground hover:bg-emerald-50/60 dark:border-emerald-900/60 dark:hover:bg-emerald-950/30"
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 truncate pr-2 font-semibold">
+                          <MapPin className="size-3.5 shrink-0 opacity-80" />
+                          {st.name}
+                        </span>
+                        <span className="shrink-0 text-[10px] opacity-80">
+                          {st.unpaid > 0
+                            ? `${st.unpaid} unpaid`
+                            : `${st.total} HH`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Other Streets (Backup / Cover when teammate is absent) */}
+            {otherStreets.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  {designatedStreets.length > 0
+                    ? "Other Streets (Backup / Cover)"
+                    : "Streets"}
+                </p>
+                <div className="space-y-1.5">
+                  {otherStreets.map((st) => {
+                    const active = selectedStreet === st.name
+                    return (
+                      <button
+                        key={st.name}
+                        type="button"
+                        onClick={() => onSelectStreet(st.name)}
+                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-background text-foreground hover:bg-muted/60"
+                        }`}
+                      >
+                        <span className="truncate pr-2 font-medium">
+                          {st.name}
+                        </span>
+                        <span className="shrink-0 text-[10px] opacity-75">
+                          {st.unpaid > 0
+                            ? `${st.unpaid} unpaid`
+                            : `${st.total} HH`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             <Separator />
 

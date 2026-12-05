@@ -2099,8 +2099,7 @@ function ResidenceFormDialog({
                   disabled={busy}
                 />
                 <span>
-                  Dues Offset / Exempt (e.g. Gate 2 &amp; Gate 3 electricity
-                  offset — stays Good Standing)
+                  Board-Approved Dues Exemption (Optional — stays Good Standing)
                 </span>
               </label>
               {form.dues_exempt && (
@@ -2109,7 +2108,7 @@ function ResidenceFormDialog({
                   onChange={(e) =>
                     updateField("dues_exempt_reason", e.target.value)
                   }
-                  placeholder="Reason (e.g. Gate 2 Electricity Offset)"
+                  placeholder="Reason (e.g. Board-approved exemption)"
                   disabled={busy}
                 />
               )}

@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { LoaderCircle, LockIcon, LogIn, UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -108,10 +107,8 @@ export function LoginForm({
 
       <CardFooter className="justify-center">
         <FieldDescription className="text-center text-xs">
-          Don&apos;t have a residence account?{" "}
-          <Button asChild variant="link" size="sm" className="px-1 text-xs">
-            <Link href="/register">Register Account</Link>
-          </Button>
+          Need a homeowner account to monitor your payment history? Please visit
+          the <span className="font-medium text-foreground">UHVHAI HOA Office</span>.
         </FieldDescription>
       </CardFooter>
     </Card>

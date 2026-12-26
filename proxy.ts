@@ -5,16 +5,17 @@ const TERMINAL_PATH = "/terminal"
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname.replace(/\/$/, "") || "/"
-  const isGuestPage = ["/", "/login", "/register"].includes(pathname)
+  const isGuestPage = ["/", "/login"].includes(pathname)
+  const isRegisterPage = pathname === "/register"
   const isTerminal =
     pathname === TERMINAL_PATH || pathname.startsWith(`${TERMINAL_PATH}/`)
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value
   const session = token ? await getSessionFromToken(token) : null
 
   let response: NextResponse
-  if (session && (isGuestPage || isTerminal)) {
+  if (session && (isGuestPage || isRegisterPage || isTerminal)) {
     response = NextResponse.redirect(new URL("/dashboard", request.url))
-  } else if (!session && !isGuestPage) {
+  } else if (!session && (!isGuestPage || isRegisterPage)) {
     response = NextResponse.redirect(new URL("/login", request.url))
   } else {
     response = NextResponse.next()

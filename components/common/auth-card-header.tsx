@@ -23,10 +23,10 @@ export function AuthCardHeader({
       <div className="relative z-10 flex items-center gap-3 lg:hidden">
         <Image
           src="/logo.svg"
-          alt="logo"
+          alt="UHVHAI logo"
           width={200}
           height={200}
-          className="size-22 rounded-full border-2 border-primary object-fill object-top"
+          className="size-22 rounded-full border-2 border-primary bg-white object-contain object-center"
           draggable={false}
         />
       </div>

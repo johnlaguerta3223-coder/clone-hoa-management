@@ -52,6 +52,7 @@ export const config = {
     "/residence/:path*",
     "/payment-record/:path*",
     "/collector-payments/:path*",
+    "/reports/:path*",
     "/expenses/:path*",
     "/announcements/:path*",
     "/archive-residence/:path*",

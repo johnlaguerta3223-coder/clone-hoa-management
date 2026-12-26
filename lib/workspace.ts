@@ -6,71 +6,90 @@ import {
 } from "@/lib/access-control"
 
 export const MODULES = {
-  accounts: {
-    title: "Accounts",
-    permission: "accounts",
-    group: "Workspace",
-    description: "View and create user accounts.",
-  },
   residence: {
-    title: "Residence",
+    title: "Households",
     permission: "residence",
-    group: "Workspace",
+    group: "Core Modules",
     description:
-      "Manage DHSUD-NCR residence registrations, homeowners, ownership, gate stickers, and standing.",
+      "Standardized household records, strict field validation, AI duplicate detection, ownership type, and audit history.",
+    sidebar: true,
   },
   "payment-record": {
-    title: "Payment Record",
+    title: "Payments & Dues",
     permission: "paymentRecord",
-    group: "Workspace",
+    group: "Core Modules",
     description:
-      "Monthly dues remittance form and payment records across all residences.",
+      "Monthly dues auto-billing, homeowner proof-of-payment verification, approve/decline workflow, and digital E-Receipts.",
+    sidebar: true,
   },
-  "collector-payments": {
-    title: "Collector Payment List",
-    permission: "collectorPayments",
-    group: "Workspace",
+  reports: {
+    title: "Reports",
+    permission: "reports",
+    group: "Core Modules",
     description:
-      "View residences who have not paid yet and record pending payments for admin approval.",
+      "Consolidated daily and monthly collections, operating expenses summary, paid/unpaid breakdown, and audit trail.",
+    sidebar: true,
   },
   expenses: {
     title: "Operating Expenses",
     permission: "expenses",
-    group: "Workspace",
+    group: "Management",
     description:
-      "Log and manage monthly HOA operating expenses for homeowner transparency.",
+      "Log and manage monthly HOA operating expenses integrated with financial reports.",
+    sidebar: true,
+  },
+  accounts: {
+    title: "User Accounts",
+    permission: "accounts",
+    group: "Management",
+    description:
+      "Manage HOA Officer, Collector, and Homeowner (1 account per household) accounts.",
+    sidebar: true,
+  },
+  "collector-payments": {
+    title: "Collector Daily List",
+    permission: "collectorPayments",
+    group: "Management",
+    description:
+      "Daily collector field payment recording and unpaid household tracking.",
+    sidebar: false,
+  },
+  "archive-residence": {
+    title: "Archived Households",
+    permission: "archiveResidence",
+    group: "Management",
+    description:
+      "View and restore archived household records (is_deleted = 1).",
+    sidebar: false,
   },
   announcements: {
     title: "Announcements",
     permission: "announcements",
-    group: "Workspace",
+    group: "Management",
     description:
-      "Create and publish HOA community announcements for residents and staff.",
-  },
-  "archive-residence": {
-    title: "Archive Residence",
-    permission: "archiveResidence",
-    group: "Workspace",
-    description:
-      "View and restore archived residence records (is_deleted = 1).",
+      "Create and publish HOA community announcements for homeowners and officers.",
+    sidebar: false,
   },
   "terms-and-conditions": {
     title: "Manage Terms and Conditions",
     permission: "termsAndConditions",
     group: "Manage System",
     description: "Publish the terms and service agreement.",
+    sidebar: false,
   },
   "system-settings": {
     title: "System & Printer Settings",
     permission: "systemSettings",
     group: "Manage System",
-    description: "Configure system name, address, and thermal printer for terminals.",
+    description: "Configure HOA profile details and optional thermal printer settings.",
+    sidebar: false,
   },
   profile: {
     title: "Profile",
     permission: "profile",
     group: "Account",
     description: "Your account information.",
+    sidebar: true,
   },
 } as const satisfies Record<
   string,
@@ -79,6 +98,7 @@ export const MODULES = {
     permission: PagePermission
     group: string
     description: string
+    sidebar: boolean
   }
 >
 
@@ -90,7 +110,10 @@ export function isWorkspaceModule(value: string): value is WorkspaceModule {
 
 export function navigationFor(role: AccessRole, matrix?: PermissionMatrix) {
   return Object.entries(MODULES)
-    .filter(([, item]) => canAccess(role, item.permission, "page", matrix))
+    .filter(
+      ([, item]) =>
+        item.sidebar && canAccess(role, item.permission, "page", matrix)
+    )
     .map(([key, item]) => ({ ...item, href: `/${key}` }))
 }
 
@@ -138,19 +161,21 @@ export const PERMISSION_ACTION_MONTHS = [
   "December 2026",
 ] as const
 
+export type PaymentStatus = "Paid" | "Partially Paid" | "Pending" | "Declined"
+
 export type PaymentLogSnapshot = {
   reference_no: string
   description: string
   applicable_period: string
   amount: number
   paid_at: string
-  status: "Paid" | "Pending"
+  status: PaymentStatus
   notes: string
 }
 
 export type PaymentLogEntry = {
   id: string
-  action: "Created" | "Edited" | "Approved"
+  action: "Created" | "Edited" | "Approved" | "Declined" | "Proof Uploaded"
   actor_name: string
   actor_id: string
   created_at: number
@@ -159,9 +184,19 @@ export type PaymentLogEntry = {
   previous_data?: PaymentLogSnapshot
 }
 
+export type ResidenceBillRecord = {
+  id: string
+  month: string
+  amount_due: number
+  due_date: string
+  generated_at: number
+  generated_by: string
+}
+
 export type ResidencePaymentRecord = {
   id: string
   reference_no: string
+  receipt_no?: string
   description: string
   applicable_period: string
   period_from?: string
@@ -172,9 +207,15 @@ export type ResidencePaymentRecord = {
   paid_by?: import("@/lib/hoa-masterlist").PayerType
   payer_name?: string
   amount: number
-  status: "Paid" | "Pending"
+  amount_due?: number
+  status: PaymentStatus
   paid_at: string
   notes: string
+  proof_image?: string
+  proof_reference?: string
+  declined_reason?: string
+  declined_by?: string
+  declined_at?: number
   added_by: string
   updated_by?: string
   updated_at?: number
@@ -240,6 +281,7 @@ export type ResidenceRecord = {
   created_at?: number
   updated_at?: number
   payments: ResidencePaymentRecord[]
+  bills?: ResidenceBillRecord[]
   map_info?: ResidenceMapInfo
   logs: ResidenceLogEntry[]
   /** Latest visit / collection status set by a collector. */
@@ -269,13 +311,14 @@ export type WorkspaceData = {
 
 export const PERMISSION_LABELS: Record<PagePermission, string> = {
   dashboard: "Dashboard",
-  accounts: "Accounts",
-  residence: "Residence",
-  paymentRecord: "Payment Record",
-  collectorPayments: "Collector Payment List",
+  accounts: "User Accounts",
+  residence: "Households",
+  paymentRecord: "Payments & Dues",
+  collectorPayments: "Collector Daily List",
+  reports: "Financial Reports",
   expenses: "Operating Expenses",
   announcements: "Announcements",
-  archiveResidence: "Archive Residence",
+  archiveResidence: "Archived Households",
   termsAndConditions: "Manage Terms and Conditions",
   systemSettings: "System & Printer Settings",
   manageAccessRoles: "Access Roles",

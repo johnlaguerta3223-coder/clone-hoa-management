@@ -36,11 +36,6 @@ import {
   type ResidenceStatusSlice,
 } from "@/components/workspace/dashboard/admin-analytics"
 import { DelinquencyRiskAnalytics } from "@/components/workspace/dashboard/delinquency-analytics"
-import { FacilityEligibilityCheck } from "@/components/workspace/dashboard/facility-eligibility-check"
-import {
-  EventRafflePicker,
-  type RaffleEntry,
-} from "@/components/workspace/dashboard/raffle-picker"
 import { UserBanner } from "@/components/workspace/dashboard/user-banner.card"
 import { StatementOfAccountButton } from "@/components/workspace/statement-of-account"
 import {
@@ -146,11 +141,13 @@ export default async function DashboardPage() {
     )
     .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
 
-  // Calculate Total Paid and Total Pending amounts & counts across active residences
+  // Calculate Total Paid (including verified Partially Paid) and Total Pending amounts & counts
   const totalPaidAmount = allPayments
-    .filter((p) => p.status === "Paid")
+    .filter((p) => p.status === "Paid" || p.status === "Partially Paid")
     .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-  const totalPaidCount = allPayments.filter((p) => p.status === "Paid").length
+  const totalPaidCount = allPayments.filter(
+    (p) => p.status === "Paid" || p.status === "Partially Paid"
+  ).length
 
   const totalPendingAmount = allPayments
     .filter((p) => p.status === "Pending")
@@ -223,12 +220,14 @@ export default async function DashboardPage() {
     const buckets = ensureYearBuckets(ym.year)
     const bucket = buckets[ym.monthIndex]
     const amount = Number(payment.amount) || 0
-    if (payment.status === "Paid") {
+    if (payment.status === "Paid" || payment.status === "Partially Paid") {
       bucket.paid += amount
-    } else {
+    } else if (payment.status === "Pending") {
       bucket.pending += amount
     }
-    bucket.count += 1
+    if (payment.status !== "Declined") {
+      bucket.count += 1
+    }
   }
 
   const availableYears = Array.from(monthlyMap.keys()).sort((a, b) =>
@@ -259,7 +258,6 @@ export default async function DashboardPage() {
   let lateStandingCount = 0
   let delinquentStandingCount = 0
   let exemptStandingCount = 0
-  const raffleEntries: RaffleEntry[] = []
 
   for (const res of activeResidences) {
     const dues = summarizeResidenceDues(res.payments ?? [], currentBillingMonth)
@@ -274,28 +272,6 @@ export default async function DashboardPage() {
       lateStandingCount += 1
     } else {
       delinquentStandingCount += 1
-    }
-
-    if (standingEval.isQualified) {
-      const resAddr = [
-        res.house_number ? `#${res.house_number}` : "",
-        res.street,
-        res.blk ? `Blk ${res.blk}` : "",
-        res.lot ? `Lot ${res.lot}` : "",
-      ]
-        .filter(Boolean)
-        .join(", ")
-      for (const p of res.payments ?? []) {
-        if (p.status === "Paid" && p.reference_no) {
-          raffleEntries.push({
-            reference_no: p.reference_no,
-            resident_name: res.name,
-            registration_no: res.registration_no,
-            address: resAddr,
-            paid_at: formatRemittanceDateStr(p.paid_at, p.created_at),
-          })
-        }
-      }
     }
 
     if (dues.current_month_paid || res.dues_exempt) {
@@ -508,9 +484,14 @@ export default async function DashboardPage() {
                     PHP {totalMonthlyExpenses.toLocaleString("en-PH")}/mo
                   </CardDescription>
                 </div>
-                <Button asChild size="xs" variant="outline">
-                  <Link href="/expenses">Manage</Link>
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Button asChild size="xs" variant="outline">
+                    <Link href="/expenses">Expenses</Link>
+                  </Button>
+                  <Button asChild size="xs" variant="default">
+                    <Link href="/reports">Full Report</Link>
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -552,14 +533,6 @@ export default async function DashboardPage() {
             </CardContent>
           </Card>
         </div>
-      ) : null}
-
-      {/* FACILITY RESERVATION ELIGIBILITY QUICK-CHECK (ADMIN, SUPER ADMIN, COLLECTOR) */}
-      {isRootOrAdmin || isCollector ? (
-        <FacilityEligibilityCheck
-          residences={activeResidences}
-          currentMonth={currentBillingMonth}
-        />
       ) : null}
 
       {/* ROOT & ADMIN SUMMARY CARDS */}
@@ -680,7 +653,7 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-300/80 bg-amber-50/50 p-4 opacity-30 shadow-xs dark:border-amber-900/60 dark:bg-amber-950/20">
+            <div className="rounded-xl border border-amber-300/80 bg-amber-50/50 p-4 shadow-xs dark:border-amber-900/60 dark:bg-amber-950/20">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500 text-white">
@@ -736,8 +709,6 @@ export default async function DashboardPage() {
             monthlyPoints={monthlyByYear[defaultChartYear] ?? []}
             currentMonth={currentBillingMonth}
           />
-
-          <EventRafflePicker entries={raffleEntries} />
 
           <section className="flex flex-col rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">

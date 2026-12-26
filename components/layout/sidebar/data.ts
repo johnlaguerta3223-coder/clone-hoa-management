@@ -1,15 +1,10 @@
 import {
   LayoutDashboard,
-  ShieldCheck,
   Users,
-  Settings,
   UserRound,
   House,
   CreditCard,
-  Archive,
-  Megaphone,
-  ClipboardList,
-  Printer,
+  FileBarChart2,
   Wallet,
 } from "lucide-react"
 import {
@@ -19,54 +14,35 @@ import {
 } from "@/lib/access-control"
 import { navigationFor } from "@/lib/workspace"
 
-const baseNavigation = [
-  {
-    title: "Dashboard",
-    href: "/dashboard",
-    permission: "dashboard" as const,
-    icon: LayoutDashboard,
-  },
-  {
-    title: "Access Roles",
-    href: "/access-roles",
-    permission: "manageAccessRoles" as const,
-    icon: ShieldCheck,
-  },
-]
+const dashboardNav = {
+  title: "Dashboard",
+  href: "/dashboard",
+  permission: "dashboard" as const,
+  group: "Core Modules",
+  icon: LayoutDashboard,
+}
 
 export function sidebarNavigation(
   accessRole: AccessRole,
   matrix?: PermissionMatrix
 ) {
   return [
-    ...(canAccess(accessRole, baseNavigation[0].permission, "page", matrix)
-      ? [baseNavigation[0]]
+    ...(canAccess(accessRole, dashboardNav.permission, "page", matrix)
+      ? [dashboardNav]
       : []),
     ...navigationFor(accessRole, matrix).map((item) => ({
       ...item,
-      icon:
-        item.group === "Manage System"
-          ? item.href.includes("system-settings")
-            ? Printer
-            : Settings
-          : item.href.includes("profile")
-            ? UserRound
-            : item.href.includes("expenses")
-              ? Wallet
-              : item.href.includes("collector-payments")
-                ? ClipboardList
-                : item.href.includes("payment-record")
-                  ? CreditCard
-                  : item.href.includes("announcements")
-                    ? Megaphone
-                    : item.href.includes("archive-residence")
-                      ? Archive
-                      : item.href.includes("residence")
-                        ? House
-                        : Users,
+      icon: item.href.includes("reports")
+        ? FileBarChart2
+        : item.href.includes("profile")
+          ? UserRound
+          : item.href.includes("expenses")
+            ? Wallet
+            : item.href.includes("payment-record")
+              ? CreditCard
+              : item.href.includes("residence")
+                ? House
+                : Users,
     })),
-    ...(canAccess(accessRole, baseNavigation[1].permission, "page", matrix)
-      ? [baseNavigation[1]]
-      : []),
   ]
 }

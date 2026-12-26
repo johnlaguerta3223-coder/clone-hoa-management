@@ -13,7 +13,9 @@ import type {
   OwnershipType,
   PaymentLogEntry,
   PaymentLogSnapshot,
+  PaymentStatus,
   Person,
+  ResidenceBillRecord,
   ResidenceLogEntry,
   ResidenceMapInfo,
   ResidencePaymentRecord,
@@ -81,6 +83,13 @@ function parseOwnership(raw: Record<string, unknown>): {
   }
 }
 
+function parsePaymentStatus(raw: unknown): PaymentStatus {
+  if (raw === "Pending") return "Pending"
+  if (raw === "Partially Paid") return "Partially Paid"
+  if (raw === "Declined") return "Declined"
+  return "Paid"
+}
+
 function parsePaymentSnapshot(
   raw: Record<string, unknown>,
   fallbackRef = ""
@@ -91,7 +100,7 @@ function parsePaymentSnapshot(
     applicable_period: String(raw.applicable_period ?? "").trim(),
     amount: Number(raw.amount ?? 0) || 0,
     paid_at: String(raw.paid_at ?? "").trim(),
-    status: raw.status === "Pending" ? "Pending" : "Paid",
+    status: parsePaymentStatus(raw.status),
     notes: String(raw.notes ?? "").trim(),
   }
 }
@@ -107,12 +116,16 @@ function parsePaymentLogs(
       ? Object.entries(rawLogs as Record<string, Record<string, unknown>>).flatMap(
           ([id, log]) => {
             if (!log || typeof log !== "object") return []
-            const action: "Created" | "Edited" | "Approved" =
+            const action: PaymentLogEntry["action"] =
               log.action === "Edited"
                 ? "Edited"
                 : log.action === "Approved"
                   ? "Approved"
-                  : "Created"
+                  : log.action === "Declined"
+                    ? "Declined"
+                    : log.action === "Proof Uploaded"
+                      ? "Proof Uploaded"
+                      : "Created"
             const data =
               log.data && typeof log.data === "object"
                 ? parsePaymentSnapshot(
@@ -167,6 +180,10 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
         {
           id,
           reference_no: String(item.reference_no ?? "").trim() || id,
+          receipt_no:
+            typeof item.receipt_no === "string" && item.receipt_no.trim()
+              ? item.receipt_no.trim()
+              : undefined,
           description: String(item.description ?? "Monthly HOA Dues").trim(),
           applicable_period: String(item.applicable_period ?? "").trim(),
           period_from:
@@ -200,9 +217,33 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
               ? item.payer_name.trim()
               : undefined,
           amount: Number(item.amount ?? 0) || 0,
-          status: item.status === "Pending" ? "Pending" : "Paid",
+          amount_due:
+            typeof item.amount_due === "number" && item.amount_due > 0
+              ? item.amount_due
+              : undefined,
+          status: parsePaymentStatus(item.status),
           paid_at: String(item.paid_at ?? "").trim(),
           notes: String(item.notes ?? "").trim(),
+          proof_image:
+            typeof item.proof_image === "string" && item.proof_image.trim()
+              ? item.proof_image.trim()
+              : undefined,
+          proof_reference:
+            typeof item.proof_reference === "string" &&
+            item.proof_reference.trim()
+              ? item.proof_reference.trim()
+              : undefined,
+          declined_reason:
+            typeof item.declined_reason === "string" &&
+            item.declined_reason.trim()
+              ? item.declined_reason.trim()
+              : undefined,
+          declined_by:
+            typeof item.declined_by === "string" && item.declined_by.trim()
+              ? item.declined_by.trim()
+              : undefined,
+          declined_at:
+            typeof item.declined_at === "number" ? item.declined_at : undefined,
           added_by: String(item.added_by ?? "Admin").trim(),
           updated_by:
             typeof item.updated_by === "string" && item.updated_by.trim()
@@ -222,6 +263,27 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
       ]
     })
     .sort((a, b) => b.created_at - a.created_at)
+}
+
+function parseBills(rawBills: unknown): ResidenceBillRecord[] {
+  if (!rawBills || typeof rawBills !== "object") return []
+  return Object.entries(rawBills as Record<string, Record<string, unknown>>)
+    .flatMap(([id, item]) => {
+      if (!item || typeof item !== "object") return []
+      const month = String(item.month ?? "").trim()
+      if (!month) return []
+      return [
+        {
+          id,
+          month,
+          amount_due: Number(item.amount_due ?? 150) || 150,
+          due_date: String(item.due_date ?? "").trim(),
+          generated_at: Number(item.generated_at ?? 0) || 0,
+          generated_by: String(item.generated_by ?? "System").trim(),
+        } satisfies ResidenceBillRecord,
+      ]
+    })
+    .sort((a, b) => b.generated_at - a.generated_at)
 }
 
 function parseLogs(rawLogs: unknown): ResidenceLogEntry[] {
@@ -316,7 +378,7 @@ export const loadResidences = cache(
           raw.added_by
         )
         const parsedLogs =
-          viewerRole === undefined || viewerRole === 1
+          viewerRole === undefined || viewerRole <= 3
             ? parseLogs(raw.logs)
             : []
 
@@ -388,6 +450,7 @@ export const loadResidences = cache(
             updated_at:
               typeof raw.updated_at === "number" ? raw.updated_at : undefined,
             payments: parsePayments(raw.payments),
+            bills: parseBills(raw.bills),
             map_info: parseMapInfo(raw.map_info),
             logs: parsedLogs,
             ...(isStaffViewer

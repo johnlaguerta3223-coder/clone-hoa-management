@@ -1,9 +1,9 @@
 export const ACCESS_ROLES = {
-  1: "Root",
-  2: "Super Admin",
-  3: "Admin",
+  1: "Admin (President)",
+  2: "Secretary",
+  3: "Treasurer",
   4: "Collector",
-  5: "Residence",
+  5: "Homeowner",
 } as const
 
 export type AccessRole = keyof typeof ACCESS_ROLES
@@ -34,6 +34,7 @@ export const PAGE_ACCESS = {
   residence: [1, 2, 3, 4],
   paymentRecord: [1, 2, 3, 4, 5],
   collectorPayments: [1, 2, 3, 4],
+  reports: [1, 2, 3, 4],
   expenses: [1, 2, 3],
   announcements: [1, 2, 3],
   archiveResidence: [1, 2, 3],
@@ -111,8 +112,9 @@ function defaultActionPermission(
   }
 
   if (role === 5) {
-    // Residence default: can edit own profile
+    // Homeowner default: can edit own profile and submit payment proofs on paymentRecord
     if (page === "profile") return action === "edit"
+    if (page === "paymentRecord") return action === "add"
     return false
   }
 
@@ -253,16 +255,22 @@ export function buildAccessRolesRecords(
 const LEGACY_ROLES: Record<string, AccessRole> = {
   root: 1,
   developer: 1,
+  president: 1,
+  "admin (president)": 1,
   "super admin": 2,
   super_admin: 2,
   superadmin: 2,
+  secretary: 2,
   prefect: 3,
   prefec: 3,
   admin: 3,
+  treasurer: 3,
   staff: 4,
   collector: 4,
   teacher: 5,
   residence: 5,
+  homeowner: 5,
+  household: 5,
   student: 5,
 }
 

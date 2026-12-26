@@ -11,11 +11,11 @@ export function AppSidebarHeader() {
     <SidebarHeader className="p-2 mb-2">
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton size="lg" asChild tooltip="Student Wellbeing">
+          <SidebarMenuButton size="lg" asChild tooltip="UHVHAI HOA Management System">
             <Link href="/dashboard">
               <Image
                 src="/logo.svg"
-                alt="Student Wellbeing Logo"
+                alt="UHVHAI Logo"
                 className="rounded-full"
                 width={32}
                 height={32}

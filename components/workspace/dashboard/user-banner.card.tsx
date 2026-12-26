@@ -29,41 +29,33 @@ export function UserBanner({
   const firstName = name?.trim().split(" ")[0] || "User"
 
   let headline = `Hello ${firstName}!`
-  let summaryLine = "Welcome to the UHVHAI Transaction Terminal System."
-  let buttonLabel = "View notices"
-  let buttonHref = "/announcements"
+  let summaryLine = "Welcome to the UHVHAI Homeowners Association Management System."
+  let buttonLabel = "Financial Reports"
+  let buttonHref = "/reports"
 
   if (role === 1 || role === 2 || role === 3) {
     summaryLine =
       pendingPaymentsCount > 0
-        ? `${pendingPaymentsCount} pending payment${
+        ? `${pendingPaymentsCount} payment verification${
             pendingPaymentsCount > 1 ? "s" : ""
-          } waiting for verification · ${totalAnnouncements} active notice${
-            totalAnnouncements === 1 ? "" : "s"
-          }.`
-        : `${totalAnnouncements} active community advisory notice${
-            totalAnnouncements === 1 ? "" : "s"
-          } · Monitor collections, standing, and operating expenses.`
-    buttonLabel = pendingPaymentsCount > 0 ? "Review payments" : "Expenses"
-    buttonHref = pendingPaymentsCount > 0 ? "/payment-record" : "/expenses"
+          } waiting for review · Manage households, dues verification, and monthly financial reports.`
+        : "All household records, monthly dues verification, and consolidated financial reports are ready."
+    buttonLabel = pendingPaymentsCount > 0 ? "Review payments" : "View Reports"
+    buttonHref = pendingPaymentsCount > 0 ? "/payment-record" : "/reports"
   } else if (role === 4) {
     headline = `Hello Collector ${firstName}!`
     summaryLine =
       unpaidCount > 0
-        ? `${unpaidCount} residence${
+        ? `${unpaidCount} household${
             unpaidCount > 1 ? "s" : ""
-          } with unpaid dues · ${pendingPaymentsCount} pending approval.`
-        : "All assigned residences are up to date."
-    buttonLabel = "Collector list"
+          } with unpaid dues · ${pendingPaymentsCount} pending Treasurer verification.`
+        : "All assigned households are up to date."
+    buttonLabel = "Record Payments"
     buttonHref = "/collector-payments"
   } else if (role === 5) {
     summaryLine =
-      totalAnnouncements > 0
-        ? `${totalAnnouncements} active community notice${
-            totalAnnouncements === 1 ? "" : "s"
-          } · Track your dues, standing, and HOA expense transparency.`
-        : "Check your monthly dues history, standing, and HOA transparency."
-    buttonLabel = "Payment history"
+      "Check your monthly dues balance, upload proof of payment, download E-Receipts, and view HOA expense transparency."
+    buttonLabel = "My Payments & Dues"
     buttonHref = "/payment-record"
   }
 

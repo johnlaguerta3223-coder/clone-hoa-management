@@ -1,9 +1,12 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
+  AlertTriangle,
+  Archive,
   Car,
   CheckCircle2,
   CirclePlus,
@@ -17,6 +20,8 @@ import {
   MoreHorizontal,
   Pencil,
   Power,
+  ShieldAlert,
+  Sparkles,
   Trash2,
   UserRound,
   X,
@@ -64,10 +69,15 @@ import {
   type PaymentChannel,
   type PropertyType,
 } from "@/lib/hoa-masterlist"
+import {
+  findDuplicateMatches,
+  scanHouseholdDataQuality,
+} from "@/lib/duplicate-detection"
 import { evaluateHouseholdStanding } from "@/lib/standing"
 import {
   PERMISSION_ACTION_MONTHS,
   type OwnershipType,
+  type PaymentStatus,
   type ResidencePaymentRecord,
   type ResidenceRecord,
 } from "@/lib/workspace"
@@ -665,7 +675,7 @@ export function EditPaymentDialog({
   const [paidAt, setPaidAt] = useState(
     payment.paid_at || new Date().toISOString().slice(0, 10)
   )
-  const [status, setStatus] = useState<"Paid" | "Pending">(payment.status)
+  const [status, setStatus] = useState<PaymentStatus>(payment.status)
   const [notes, setNotes] = useState(payment.notes)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -818,14 +828,14 @@ export function EditPaymentDialog({
               <select
                 id="edit-pay-status"
                 value={status}
-                onChange={(e) =>
-                  setStatus(e.target.value === "Pending" ? "Pending" : "Paid")
-                }
+                onChange={(e) => setStatus(e.target.value as PaymentStatus)}
                 disabled={busy}
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               >
                 <option value="Paid">Paid</option>
-                <option value="Pending">Pending</option>
+                <option value="Partially Paid">Partially Paid</option>
+                <option value="Pending">Pending Verification</option>
+                <option value="Declined">Declined</option>
               </select>
             </div>
           )}
@@ -1287,7 +1297,7 @@ export function ResidenceDetailsView({
   permissions?: PageActionPermissions
   onRefresh: () => void
 }) {
-  const isRoot = currentRole === 1
+  const canViewAuditLogs = currentRole <= 3
   const canCreatePayment =
     permissions === undefined || permissions.canAdd || permissions.canEdit
   const canEditMap = permissions === undefined || permissions.canEdit
@@ -1458,13 +1468,13 @@ export function ResidenceDetailsView({
             <MapPin className="size-3.5" />
             <span>Residence Map</span>
           </TabsTrigger>
-          {isRoot && (
+          {canViewAuditLogs && (
             <TabsTrigger
               value="logs"
               className="px-3 py-1.5 text-xs sm:text-sm"
             >
               <History className="size-3.5" />
-              <span>Logs</span>
+              <span>Change History</span>
             </TabsTrigger>
           )}
         </TabsList>
@@ -1800,12 +1810,12 @@ export function ResidenceDetailsView({
           </section>
         </TabsContent>
 
-        {isRoot && (
+        {canViewAuditLogs && (
           <TabsContent value="logs">
             <section className="overflow-x-auto rounded-xl border">
               <div className="border-b bg-muted/30 px-4 py-3">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Residence Audit Logs (Root Only)
+                  Household Change History &amp; Audit Trail
                 </p>
               </div>
               <table className="w-full min-w-[600px] text-sm">
@@ -1870,6 +1880,7 @@ function ResidenceFormDialog({
   description,
   initial,
   recordId,
+  existingResidences = [],
   onClose,
   onSaved,
 }: {
@@ -1877,17 +1888,37 @@ function ResidenceFormDialog({
   description: string
   initial: ResidenceFormValues
   recordId?: string
+  existingResidences?: ResidenceRecord[]
   onClose: () => void
   onSaved: () => void
 }) {
   const [form, setForm] = useState<ResidenceFormValues>(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [allowSimilarOverride, setAllowSimilarOverride] = useState(false)
+
+  const duplicateMatches = useMemo(() => {
+    if (
+      !form.registration_no.trim() &&
+      !form.first_name.trim() &&
+      !form.last_name.trim() &&
+      !form.street.trim()
+    ) {
+      return []
+    }
+    return findDuplicateMatches(form, existingResidences, recordId)
+  }, [form, existingResidences, recordId])
+
+  const hasExactDuplicate = duplicateMatches.some(
+    (m) => m.severity === "exact"
+  )
+  const hasHighDuplicate = duplicateMatches.some((m) => m.severity === "high")
 
   function updateField<K extends keyof ResidenceFormValues>(
     key: K,
     value: ResidenceFormValues[K]
   ) {
+    setAllowSimilarOverride(false)
     setForm((prev) => {
       const next = { ...prev, [key]: value }
       if (
@@ -1910,21 +1941,56 @@ function ResidenceFormDialog({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    setBusy(true)
     setError("")
+
+    if (!form.street.trim()) {
+      setError("Please select one of the 22 official streets.")
+      return
+    }
+    const hasBlk = Boolean(form.blk.trim())
+    const hasLot = Boolean(form.lot.trim())
+    const hasHouse = Boolean(form.house_number.trim())
+    if ((hasBlk && !hasLot) || (!hasBlk && hasLot)) {
+      setError("Enter both Block and Lot numbers (incomplete Block/Lot pair).")
+      return
+    }
+    if (!hasHouse && !(hasBlk && hasLot)) {
+      setError(
+        "Enter either Block & Lot or a House Number so the household address is complete."
+      )
+      return
+    }
+    if (!recordId && hasExactDuplicate) {
+      setError(
+        "Exact duplicate detected. Resolve the duplicate record before saving."
+      )
+      return
+    }
+    if (!recordId && hasHighDuplicate && !allowSimilarOverride) {
+      setError(
+        "Potential duplicate detected. Please review the match below or check the override box to confirm this is a distinct household."
+      )
+      return
+    }
+
+    setBusy(true)
     try {
       await requestJson(
         "/api/residences",
         {
           method: recordId ? "PATCH" : "POST",
-          body: JSON.stringify(recordId ? { id: recordId, ...form } : form),
+          body: JSON.stringify(
+            recordId
+              ? { id: recordId, ...form }
+              : { ...form, allow_similar_override: allowSimilarOverride }
+          ),
         },
-        "Unable to save residence."
+        "Unable to save household record."
       )
       onSaved()
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to save residence."
+        err instanceof Error ? err.message : "Unable to save household record."
       )
     } finally {
       setBusy(false)
@@ -1981,12 +2047,16 @@ function ResidenceFormDialog({
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="res-street">Street (22 Official Streets)</Label>
+              <Label htmlFor="res-street">
+                Street (22 Official Streets){" "}
+                <span className="text-destructive">*</span>
+              </Label>
               <select
                 id="res-street"
                 value={form.street}
                 onChange={(e) => updateField("street", e.target.value)}
                 disabled={busy}
+                required
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               >
                 <option value="">Select street…</option>
@@ -2289,6 +2359,66 @@ function ResidenceFormDialog({
             </div>
           </div>
 
+          {duplicateMatches.length > 0 && (
+            <div
+              className={`rounded-xl border p-3.5 text-xs ${
+                hasExactDuplicate
+                  ? "border-destructive/60 bg-destructive/10 text-destructive"
+                  : "border-amber-400/70 bg-amber-50/70 text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <Sparkles className="size-4 shrink-0" />
+                <span>
+                  {hasExactDuplicate
+                    ? "AI Duplicate Guard — Exact Duplicate Blocked"
+                    : "AI Duplicate Detection — Similar Household Found"}
+                </span>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {duplicateMatches.map((m) => (
+                  <li
+                    key={m.id}
+                    className="rounded-md border border-current/15 bg-background/70 px-2.5 py-1.5 text-foreground"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        {m.name}{" "}
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          ({m.registration_no})
+                        </span>
+                      </span>
+                      <Badge
+                        variant={
+                          m.severity === "exact" ? "destructive" : "secondary"
+                        }
+                        className="text-[10px]"
+                      >
+                        {m.confidence}% match
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {m.address} · {m.reasons.join("; ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {!recordId && hasHighDuplicate && !hasExactDuplicate && (
+                <label className="mt-2.5 flex cursor-pointer items-center gap-2 font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={allowSimilarOverride}
+                    onChange={(e) => setAllowSimilarOverride(e.target.checked)}
+                    className="size-3.5 rounded border"
+                  />
+                  <span>
+                    I verified this is a distinct household (not a duplicate)
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <div className="flex justify-end gap-2">
@@ -2300,12 +2430,12 @@ function ResidenceFormDialog({
             >
               Cancel
             </Button>
-            <Button disabled={busy}>
+            <Button disabled={busy || (!recordId && hasExactDuplicate)}>
               {busy
                 ? "Saving…"
                 : recordId
                   ? "Save changes"
-                  : "Create residence"}
+                  : "Create household"}
             </Button>
           </div>
         </form>
@@ -2730,11 +2860,17 @@ export function ResidenceClient({
   const [residences, setResidences] = useState(initialResidences)
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
   const [selectedResidenceId, setSelectedResidenceId] = useState<string | null>(
     null
   )
   const selectedResidence =
     residences.find((item) => item.id === selectedResidenceId) ?? null
+
+  const qualityReport = useMemo(
+    () => scanHouseholdDataQuality(residences),
+    [residences]
+  )
 
   useEffect(() => {
     setResidences(initialResidences)
@@ -2862,19 +2998,117 @@ export function ResidenceClient({
 
   return (
     <>
-      {permissions.canAdd && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <FileUp /> Import data
-          </Button>
-          <Button onClick={() => setCreateOpen(true)}>
-            <CirclePlus /> Create residence
-          </Button>
+      {/* DATA QUALITY & AI DUPLICATE GUARD SUMMARY BAR */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-3.5 shadow-xs">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Registered Households
+          </p>
+          <p className="mt-1 text-2xl font-bold">{qualityReport.totalRecords}</p>
+          <p className="text-xs text-muted-foreground">
+            Standardized 22-street masterlist
+          </p>
         </div>
-      )}
+
+        <div className="rounded-xl border bg-card p-3.5 shadow-xs">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Data Quality Score
+          </p>
+          <p className="mt-1 text-2xl font-bold text-primary">
+            {qualityReport.qualityScore}%
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {qualityReport.cleanRecords} of {qualityReport.totalRecords} records
+            complete &amp; clean
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-card p-3.5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              AI Duplicate Alerts
+            </p>
+            <Sparkles className="size-3.5 text-primary" />
+          </div>
+          <p
+            className={`mt-1 text-2xl font-bold ${
+              qualityReport.duplicatePairs.length > 0
+                ? "text-destructive"
+                : "text-primary"
+            }`}
+          >
+            {qualityReport.duplicatePairs.length}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Suspected duplicate household pairs
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-card p-3.5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              Incomplete / Inconsistent
+            </p>
+            <AlertTriangle className="size-3.5 text-amber-600" />
+          </div>
+          <p
+            className={`mt-1 text-2xl font-bold ${
+              qualityReport.incompleteRecords.length > 0
+                ? "text-amber-600"
+                : "text-primary"
+            }`}
+          >
+            {qualityReport.incompleteRecords.length}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Missing Blk/Lot, House #, or Street
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setQualityOpen(true)}
+            className="gap-1.5"
+          >
+            <Sparkles className="size-4 text-primary" />
+            AI Duplicate &amp; Validation Scan
+            {qualityReport.duplicatePairs.length +
+              qualityReport.incompleteRecords.length >
+              0 && (
+              <Badge variant="destructive" className="ml-1 text-[10px]">
+                {qualityReport.duplicatePairs.length +
+                  qualityReport.incompleteRecords.length}
+              </Badge>
+            )}
+          </Button>
+          {currentRole <= 3 && (
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/archive-residence">
+                <Archive className="size-4" />
+                Archived Households
+              </Link>
+            </Button>
+          )}
+        </div>
+
+        {permissions.canAdd && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileUp /> Import data
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <CirclePlus /> Add Household
+            </Button>
+          </div>
+        )}
+      </div>
 
       <DataTable
-        label="residences"
+        label="households"
         data={residences}
         columns={columns}
         onRowClick={
@@ -2884,10 +3118,145 @@ export function ResidenceClient({
         }
       />
 
+      {qualityOpen && (
+        <Dialog open onOpenChange={(open) => !open && setQualityOpen(false)}>
+          <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="size-5 text-primary" />
+                AI Duplicate Detection &amp; Record Validation Report
+              </DialogTitle>
+              <DialogDescription>
+                Automatically detects duplicate names/addresses (fuzzy
+                matching) and incomplete or inconsistent household fields.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-5">
+              <section className="space-y-2">
+                <h4 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  <ShieldAlert className="size-4 text-destructive" />
+                  Detected Potential Duplicates (
+                  {qualityReport.duplicatePairs.length})
+                </h4>
+                {qualityReport.duplicatePairs.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                    No duplicate households detected across all{" "}
+                    {qualityReport.totalRecords} active records.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {qualityReport.duplicatePairs.map((pair, idx) => (
+                      <div
+                        key={`${pair.a.id}-${pair.b.id}-${idx}`}
+                        className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Badge
+                            variant={
+                              pair.severity === "exact"
+                                ? "destructive"
+                                : "secondary"
+                            }
+                          >
+                            {pair.confidence}% similarity ·{" "}
+                            {pair.severity.toUpperCase()}
+                          </Badge>
+                          <span className="text-[11px] text-muted-foreground">
+                            {pair.reasons.join(" · ")}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQualityOpen(false)
+                              setSelectedResidenceId(pair.a.id)
+                            }}
+                            className="rounded-md border bg-background p-2 text-left hover:border-primary"
+                          >
+                            <p className="font-semibold">{pair.a.name}</p>
+                            <p className="font-mono text-[11px] text-primary">
+                              {pair.a.registration_no}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {pair.a.address}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQualityOpen(false)
+                              setSelectedResidenceId(pair.b.id)
+                            }}
+                            className="rounded-md border bg-background p-2 text-left hover:border-primary"
+                          >
+                            <p className="font-semibold">{pair.b.name}</p>
+                            <p className="font-mono text-[11px] text-primary">
+                              {pair.b.registration_no}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {pair.b.address}
+                            </p>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="space-y-2">
+                <h4 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  <AlertTriangle className="size-4 text-amber-600" />
+                  Incomplete or Inconsistent Records (
+                  {qualityReport.incompleteRecords.length})
+                </h4>
+                {qualityReport.incompleteRecords.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                    All {qualityReport.totalRecords} active households pass
+                    required field validation.
+                  </div>
+                ) : (
+                  <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                    {qualityReport.incompleteRecords.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold">{item.name}</span>{" "}
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            ({item.registration_no})
+                          </span>
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                            {item.issues.join(" · ")}
+                          </p>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => {
+                            setQualityOpen(false)
+                            setSelectedResidenceId(item.id)
+                          }}
+                        >
+                          Inspect
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {selectedResidence && permissions.canView && (
         <RecordSheet
-          title="Residence details"
-          description="Complete DHSUD-NCR residence registration, payment records, map location, and logs."
+          title="Household details"
+          description="Standardized household profile, dues & payments, location map, and change history."
           onClose={() => setSelectedResidenceId(null)}
         >
           <ResidenceDetailsView
@@ -2901,9 +3270,10 @@ export function ResidenceClient({
 
       {createOpen && (
         <ResidenceFormDialog
-          title="Create residence"
-          description="Register a new residence record with its DHSUD-NCR Registration No."
+          title="Add Household Record"
+          description="Register a validated household record with standardized address and real-time AI duplicate detection."
           initial={EMPTY_FORM}
+          existingResidences={residences}
           onClose={() => setCreateOpen(false)}
           onSaved={() => {
             setCreateOpen(false)

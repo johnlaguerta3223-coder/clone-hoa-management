@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import { canAccessFromDatabase } from "@/lib/access-permissions-data"
+import { findDuplicateMatches } from "@/lib/duplicate-detection"
 import { getAdminDatabase } from "@/lib/firebase-admin"
+import { HOA_MONTHLY_DUES_RATE, OFFICIAL_STREETS } from "@/lib/hoa-masterlist"
+import { sendPaymentConfirmationEmail } from "@/lib/mail"
 import { getCurrentSession, type AppSession } from "@/lib/session"
 import { loadResidences, normalizeRegistrationKey } from "@/lib/workspace-data"
-import type { OwnershipType } from "@/lib/workspace"
+import type { OwnershipType, PaymentStatus } from "@/lib/workspace"
 
 export const runtime = "nodejs"
 
@@ -22,7 +25,7 @@ const paymentChannelEnum = z.enum([
 ])
 const payerTypeEnum = z.enum(["Owner", "Tenant", "Representative"])
 
-const residenceInputSchema = z.object({
+const residenceBaseSchema = z.object({
   registration_no: z
     .string()
     .trim()
@@ -44,7 +47,14 @@ const residenceInputSchema = z.object({
     .max(180)
     .optional()
     .default("Brgy. Congress 173, North Caloocan"),
-  street: z.string().trim().max(120).optional().default(""),
+  street: z
+    .string()
+    .trim()
+    .min(1, "Official Street is required.")
+    .refine(
+      (val) => (OFFICIAL_STREETS as readonly string[]).includes(val),
+      "Select one of the 22 official UHVHAI streets."
+    ),
   house_number: z.string().trim().max(60).optional().default(""),
   blk: z.string().trim().max(60).optional().default(""),
   lot: z.string().trim().max(60).optional().default(""),
@@ -65,6 +75,34 @@ const residenceInputSchema = z.object({
   active: z.boolean().optional().default(true),
 })
 
+const residenceInputSchema = residenceBaseSchema.superRefine((val, ctx) => {
+  const hasBlk = Boolean(val.blk?.trim())
+  const hasLot = Boolean(val.lot?.trim())
+  const hasHouse = Boolean(val.house_number?.trim())
+
+  if ((hasBlk && !hasLot) || (!hasBlk && hasLot)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Enter both Block and Lot numbers (incomplete Block/Lot pair).",
+      path: [hasBlk ? "lot" : "blk"],
+    })
+  }
+  if (!hasHouse && !(hasBlk && hasLot)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Enter either Block & Lot or a House Number to avoid incomplete addresses.",
+      path: ["blk"],
+    })
+  }
+})
+
+const paymentStatusEnum = z.enum([
+  "Paid",
+  "Partially Paid",
+  "Pending",
+  "Declined",
+])
+
 const paymentInputSchema = z.object({
   id: z.string().trim().min(1),
   action: z.literal("add_payment"),
@@ -82,7 +120,8 @@ const paymentInputSchema = z.object({
   paid_by: payerTypeEnum.optional().default("Owner"),
   payer_name: z.string().trim().max(120).optional().default(""),
   amount: z.coerce.number().positive("Amount must be greater than 0."),
-  status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
+  amount_due: z.coerce.number().positive().optional(),
+  status: paymentStatusEnum.optional().default("Paid"),
   paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
   notes: z.string().trim().max(300).optional().default(""),
 })
@@ -105,7 +144,8 @@ const editPaymentSchema = z.object({
   paid_by: payerTypeEnum.optional().default("Owner"),
   payer_name: z.string().trim().max(120).optional().default(""),
   amount: z.coerce.number().positive("Amount must be greater than 0."),
-  status: z.enum(["Paid", "Pending"]).optional().default("Paid"),
+  amount_due: z.coerce.number().positive().optional(),
+  status: paymentStatusEnum.optional().default("Paid"),
   paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
   notes: z.string().trim().max(300).optional().default(""),
 })
@@ -114,6 +154,49 @@ const approvePaymentSchema = z.object({
   id: z.string().trim().min(1),
   action: z.literal("approve_payment"),
   payment_id: z.string().trim().min(1),
+  status: z.enum(["Paid", "Partially Paid"]).optional(),
+})
+
+const declinePaymentSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("decline_payment"),
+  payment_id: z.string().trim().min(1),
+  decline_reason: z
+    .string()
+    .trim()
+    .min(3, "Please provide a reason for declining this payment.")
+    .max(300),
+})
+
+const submitProofSchema = z.object({
+  id: z.string().trim().min(1),
+  action: z.literal("submit_proof"),
+  applicable_period: z
+    .string()
+    .trim()
+    .min(1, "Applicable month/period is required.")
+    .max(120),
+  period_from: z.string().trim().max(60).optional().default(""),
+  period_to: z.string().trim().max(60).optional().default(""),
+  amount: z.coerce.number().positive("Amount must be greater than 0."),
+  amount_due: z.coerce.number().positive().optional(),
+  payment_channel: paymentChannelEnum
+    .optional()
+    .default("Bank Deposit (Verification)"),
+  paid_by: payerTypeEnum.optional().default("Owner"),
+  payer_name: z.string().trim().max(120).optional().default(""),
+  paid_at: z.string().trim().min(1, "Payment date is required.").max(40),
+  proof_reference: z
+    .string()
+    .trim()
+    .min(2, "Enter your payment reference number.")
+    .max(120),
+  proof_image: z
+    .string()
+    .trim()
+    .min(20, "Upload a proof of payment image/receipt.")
+    .max(600_000, "Proof image is too large. Please use a smaller image."),
+  notes: z.string().trim().max(300).optional().default(""),
 })
 
 const mapUpdateSchema = z.object({
@@ -303,16 +386,59 @@ export async function POST(request: Request) {
 
     const duplicate = Object.entries(existingAll).some(
       ([id, rec]) =>
-        id === key ||
-        String(rec?.registration_no ?? "")
-          .trim()
-          .toLowerCase() === input.registration_no.trim().toLowerCase()
+        rec?.is_deleted !== 1 &&
+        rec?.is_deleted !== true &&
+        (id === key ||
+          String(rec?.registration_no ?? "")
+            .trim()
+            .toLowerCase() === input.registration_no.trim().toLowerCase())
     )
     if (duplicate) {
       return Response.json(
         {
           error:
-            "A residence with that DHSUD-NCR Registration No. already exists.",
+            "A household with that DHSUD-NCR Registration No. already exists.",
+        },
+        { status: 409 }
+      )
+    }
+
+    const activeExisting = Object.entries(existingAll)
+      .filter(([, rec]) => rec && rec.is_deleted !== 1 && rec.is_deleted !== true)
+      .map(([existingId, rec]) => ({
+        id: existingId,
+        registration_no: String(rec.registration_no ?? existingId),
+        first_name: String(rec.first_name ?? ""),
+        middle_name: String(rec.middle_name ?? ""),
+        last_name: String(rec.last_name ?? ""),
+        name: String(rec.name ?? ""),
+        street: String(rec.street ?? ""),
+        blk: String(rec.blk ?? ""),
+        lot: String(rec.lot ?? ""),
+        house_number: String(rec.house_number ?? ""),
+      }))
+
+    const aiMatches = findDuplicateMatches(input, activeExisting)
+    const exactMatch = aiMatches.find((m) => m.severity === "exact")
+    if (exactMatch) {
+      return Response.json(
+        {
+          error: `Duplicate household detected (${exactMatch.confidence}% match with ${exactMatch.name} at ${exactMatch.address}): ${exactMatch.reasons.join("; ")}.`,
+          matches: aiMatches,
+        },
+        { status: 409 }
+      )
+    }
+    const allowSimilar = Boolean(
+      body && typeof body === "object" && (body as Record<string, unknown>).allow_similar_override === true
+    )
+    const highMatch = aiMatches.find((m) => m.severity === "high")
+    if (highMatch && !allowSimilar) {
+      return Response.json(
+        {
+          error: `Potential duplicate household detected (${highMatch.confidence}% match with ${highMatch.name} at ${highMatch.address}): ${highMatch.reasons.join("; ")}. Confirm override if this is a distinct household.`,
+          needs_confirmation: true,
+          matches: aiMatches,
         },
         { status: 409 }
       )
@@ -360,23 +486,28 @@ export async function PATCH(request: Request) {
     const isAddPayment = body.action === "add_payment"
     const isEditPayment = body.action === "edit_payment"
     const isApprovePayment = body.action === "approve_payment"
+    const isDeclinePayment = body.action === "decline_payment"
+    const isSubmitProof = body.action === "submit_proof"
     const isRestore = body.action === "restore"
-    const allowed = isAddPayment
-      ? (await canAccessFromDatabase(session.role, "residence", "add")) ||
-        (await canAccessFromDatabase(session.role, "residence", "edit")) ||
-        (await canAccessFromDatabase(session.role, "paymentRecord", "add")) ||
-        (await canAccessFromDatabase(session.role, "paymentRecord", "edit"))
-      : isEditPayment || isApprovePayment
-        ? (await canAccessFromDatabase(session.role, "residence", "edit")) ||
+    const allowed = isSubmitProof
+      ? session.role === 5 ||
+        (await canAccessFromDatabase(session.role, "paymentRecord", "add"))
+      : isAddPayment
+        ? (await canAccessFromDatabase(session.role, "residence", "add")) ||
+          (await canAccessFromDatabase(session.role, "residence", "edit")) ||
+          (await canAccessFromDatabase(session.role, "paymentRecord", "add")) ||
           (await canAccessFromDatabase(session.role, "paymentRecord", "edit"))
-        : isRestore
-          ? (await canAccessFromDatabase(
-              session.role,
-              "archiveResidence",
-              "edit"
-            )) ||
-            (await canAccessFromDatabase(session.role, "residence", "edit"))
-          : await canAccessFromDatabase(session.role, "residence", "edit")
+        : isEditPayment || isApprovePayment || isDeclinePayment
+          ? (await canAccessFromDatabase(session.role, "residence", "edit")) ||
+            (await canAccessFromDatabase(session.role, "paymentRecord", "edit"))
+          : isRestore
+            ? (await canAccessFromDatabase(
+                session.role,
+                "archiveResidence",
+                "edit"
+              )) ||
+              (await canAccessFromDatabase(session.role, "residence", "edit"))
+            : await canAccessFromDatabase(session.role, "residence", "edit")
 
     if (!allowed) {
       return Response.json(
@@ -425,6 +556,85 @@ export async function PATCH(request: Request) {
       return Response.json({ success: true })
     }
 
+    // Homeowner Proof-of-Payment Upload (Role 5 own household, or Officers)
+    if (body.action === "submit_proof") {
+      if (session.role === 5) {
+        const ownsRecord =
+          current.account_id === session.userId ||
+          (typeof current.email === "string" &&
+            session.email &&
+            current.email.toLowerCase() === session.email.toLowerCase()) ||
+          String(current.name ?? "").trim().toLowerCase() ===
+            session.name.trim().toLowerCase()
+        if (!ownsRecord) {
+          return Response.json(
+            {
+              error:
+                "You can only upload proof of payment for your own household.",
+            },
+            { status: 403 }
+          )
+        }
+      }
+
+      const proof = submitProofSchema.parse(body)
+      const dateStamp = new Date(now)
+        .toISOString()
+        .slice(0, 10)
+        .replaceAll("-", "")
+      const autoRef = `PAY-${dateStamp}-${randomUUID().slice(0, 6).toUpperCase()}`
+      const paymentId = `pay_${now}_${randomUUID().slice(0, 6)}`
+      const actorName = session.name || session.email
+      const expectedDue = proof.amount_due ?? HOA_MONTHLY_DUES_RATE
+
+      const initialData = {
+        reference_no: autoRef,
+        description: "Monthly HOA Dues (Online Proof Submission)",
+        applicable_period: proof.applicable_period,
+        amount: proof.amount,
+        paid_at: proof.paid_at,
+        status: "Pending" as PaymentStatus,
+        notes: proof.notes || `Proof Ref: ${proof.proof_reference}`,
+      }
+
+      await db.ref(`residences/${id}`).update({
+        [`payments/${paymentId}`]: {
+          ...initialData,
+          amount_due: expectedDue,
+          period_from: proof.period_from || proof.applicable_period,
+          period_to: proof.period_to || proof.applicable_period,
+          payment_channel: proof.payment_channel,
+          paid_by: proof.paid_by,
+          payer_name: proof.payer_name || actorName,
+          source: "homeowner_portal",
+          proof_reference: proof.proof_reference,
+          proof_image: proof.proof_image,
+          added_by: actorName,
+          created_at: now,
+          logs: {
+            [logId]: {
+              action: "Proof Uploaded",
+              actor_name: actorName,
+              actor_id: session.userId,
+              created_at: now,
+              summary: `Uploaded proof of payment (${proof.proof_reference}) for ${proof.applicable_period} — awaiting Treasurer validation`,
+              data: initialData,
+            },
+          },
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Proof Uploaded",
+          `Homeowner uploaded payment proof ${autoRef} (Ref: ${proof.proof_reference}) for ${proof.applicable_period} - PHP ${proof.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })} [Pending Verification].`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+
+      return Response.json({ success: true, reference_no: autoRef })
+    }
+
     // Add Payment Record
     if (body.action === "add_payment") {
       const payment = paymentInputSchema.parse(body)
@@ -433,15 +643,19 @@ export async function PATCH(request: Request) {
         .slice(0, 10)
         .replaceAll("-", "")
       const autoRef = `OR-${dateStamp}-${randomUUID().slice(0, 6).toUpperCase()}`
+      const autoReceipt = `ER-${dateStamp}-${randomUUID().slice(0, 6).toUpperCase()}`
 
-      const effectiveStatus: "Paid" | "Pending" =
-        session.role === 1
-          ? payment.status
-          : session.role <= 3
-            ? "Paid"
-            : "Pending"
+      const effectiveStatus: PaymentStatus =
+        session.role <= 3
+          ? payment.status === "Partially Paid" ||
+            (payment.amount_due && payment.amount < payment.amount_due)
+            ? "Partially Paid"
+            : payment.status === "Pending" && session.role === 1
+              ? "Pending"
+              : "Paid"
+          : "Pending"
 
-      const collectorNote = "For approval by Admin"
+      const collectorNote = "For verification by Treasurer/Admin"
       const effectiveNotes =
         session.role === 4
           ? payment.notes
@@ -463,6 +677,14 @@ export async function PATCH(request: Request) {
       await db.ref(`residences/${id}`).update({
         [`payments/${paymentId}`]: {
           ...initialData,
+          ...(effectiveStatus === "Paid" || effectiveStatus === "Partially Paid"
+            ? {
+                receipt_no: autoReceipt,
+                approved_by: actorName,
+                approved_at: now,
+              }
+            : {}),
+          amount_due: payment.amount_due ?? HOA_MONTHLY_DUES_RATE,
           period_from: payment.period_from,
           period_to: payment.period_to,
           payment_channel: payment.payment_channel,
@@ -476,7 +698,7 @@ export async function PATCH(request: Request) {
               actor_name: actorName,
               actor_id: session.userId,
               created_at: now,
-              summary: `Created payment ${autoRef} (${payment.applicable_period})`,
+              summary: `Created payment ${autoRef} (${payment.applicable_period}) [${effectiveStatus}]`,
               data: initialData,
             },
           },
@@ -490,7 +712,14 @@ export async function PATCH(request: Request) {
         updated_at: now,
         updated_by: session.userId,
       })
-      return Response.json({ success: true, reference_no: autoRef })
+      return Response.json({
+        success: true,
+        reference_no: autoRef,
+        receipt_no:
+          effectiveStatus === "Paid" || effectiveStatus === "Partially Paid"
+            ? autoReceipt
+            : undefined,
+      })
     }
 
     // Edit Existing Payment Record
@@ -524,7 +753,7 @@ export async function PATCH(request: Request) {
         notes: String(targetPayment.notes ?? "").trim(),
       }
 
-      const effectiveStatus: "Paid" | "Pending" =
+      const effectiveStatus: PaymentStatus =
         session.role === 4 ? "Pending" : editInput.status
       const newData = {
         reference_no: refNo,
@@ -574,18 +803,19 @@ export async function PATCH(request: Request) {
       return Response.json({ success: true })
     }
 
-    // Approve Pending Payment Record (Root, Super Admin, or Admin)
+    // Approve Pending Payment Record (Admin, Secretary, or Treasurer)
     if (body.action === "approve_payment") {
       if (session.role > 3) {
         return Response.json(
           {
             error:
-              "Only Root, Super Admin, or Admin can approve pending payments.",
+              "Only HOA Officers (President, Secretary, or Treasurer) can approve pending payments.",
           },
           { status: 403 }
         )
       }
-      const { payment_id } = approvePaymentSchema.parse(body)
+      const { payment_id, status: requestedStatus } =
+        approvePaymentSchema.parse(body)
       const paymentsMap =
         current.payments && typeof current.payments === "object"
           ? (current.payments as Record<string, Record<string, unknown>>)
@@ -598,28 +828,48 @@ export async function PATCH(request: Request) {
         )
       }
       const refNo = String(targetPayment.reference_no ?? payment_id).trim()
+      const paidAmount = Number(targetPayment.amount ?? 0) || 0
+      const dueAmount = Number(targetPayment.amount_due ?? 0) || 0
+      const resolvedStatus: "Paid" | "Partially Paid" =
+        requestedStatus ??
+        (dueAmount > 0 && paidAmount < dueAmount ? "Partially Paid" : "Paid")
+
+      const dateStamp = new Date(now)
+        .toISOString()
+        .slice(0, 10)
+        .replaceAll("-", "")
+      const receiptNo =
+        String(targetPayment.receipt_no ?? "").trim() ||
+        `ER-${dateStamp}-${randomUUID().slice(0, 6).toUpperCase()}`
       const approverLabel = session.name || session.email
-      const updatedNotes = `Approved by Admin (${approverLabel})`
+      const updatedNotes = `Verified & Approved as ${resolvedStatus} by ${approverLabel} (E-Receipt ${receiptNo})`
       const previousData = {
         reference_no: refNo,
         description: String(targetPayment.description ?? "").trim(),
         applicable_period: String(targetPayment.applicable_period ?? "").trim(),
-        amount: Number(targetPayment.amount ?? 0) || 0,
+        amount: paidAmount,
         paid_at: String(targetPayment.paid_at ?? "").trim(),
-        status:
-          targetPayment.status === "Pending"
-            ? ("Pending" as const)
-            : ("Paid" as const),
+        status: (targetPayment.status === "Pending"
+          ? "Pending"
+          : targetPayment.status === "Partially Paid"
+            ? "Partially Paid"
+            : targetPayment.status === "Declined"
+              ? "Declined"
+              : "Paid") as PaymentStatus,
         notes: String(targetPayment.notes ?? "").trim(),
       }
       const approvedData = {
         ...previousData,
-        status: "Paid" as const,
+        status: resolvedStatus,
         notes: updatedNotes,
       }
       await db.ref(`residences/${id}`).update({
-        [`payments/${payment_id}/status`]: "Paid",
+        [`payments/${payment_id}/status`]: resolvedStatus,
+        [`payments/${payment_id}/receipt_no`]: receiptNo,
         [`payments/${payment_id}/notes`]: updatedNotes,
+        [`payments/${payment_id}/declined_reason`]: null,
+        [`payments/${payment_id}/declined_by`]: null,
+        [`payments/${payment_id}/declined_at`]: null,
         [`payments/${payment_id}/approved_by`]: approverLabel,
         [`payments/${payment_id}/approved_at`]: now,
         [`payments/${payment_id}/updated_by`]: approverLabel,
@@ -629,20 +879,112 @@ export async function PATCH(request: Request) {
           actor_name: approverLabel,
           actor_id: session.userId,
           created_at: now,
-          summary: `Approved payment ${refNo} as Paid`,
+          summary: `Verified & approved ${refNo} as ${resolvedStatus} (E-Receipt ${receiptNo})`,
           data: approvedData,
           previous_data: previousData,
         },
         [`logs/${logId}`]: buildLogEntry(
           "Payment Approved",
-          `Approved payment ${refNo} as Paid.`,
+          `Approved payment ${refNo} as ${resolvedStatus} (E-Receipt ${receiptNo}).`,
           session,
           now
         ),
         updated_at: now,
         updated_by: session.userId,
       })
-      return Response.json({ success: true })
+
+      // Automatic email confirmation with E-Receipt (best-effort; never fails approval if SMTP is unconfigured)
+      const recipientEmail = String(current.email ?? "").trim()
+      if (recipientEmail) {
+        sendPaymentConfirmationEmail({
+          email: recipientEmail,
+          homeownerName: String(current.name ?? "Homeowner"),
+          period: previousData.applicable_period || "Monthly HOA Dues",
+          amount: paidAmount,
+          status: resolvedStatus,
+          receiptNo,
+          verifiedBy: approverLabel,
+        }).catch((mailErr) => {
+          console.warn("Skipped payment confirmation email:", mailErr?.message)
+        })
+      }
+
+      return Response.json({
+        success: true,
+        status: resolvedStatus,
+        receipt_no: receiptNo,
+      })
+    }
+
+    // Decline Pending Payment Record (Admin, Secretary, or Treasurer)
+    if (body.action === "decline_payment") {
+      if (session.role > 3) {
+        return Response.json(
+          {
+            error:
+              "Only HOA Officers (President, Secretary, or Treasurer) can decline payments.",
+          },
+          { status: 403 }
+        )
+      }
+      const { payment_id, decline_reason } = declinePaymentSchema.parse(body)
+      const paymentsMap =
+        current.payments && typeof current.payments === "object"
+          ? (current.payments as Record<string, Record<string, unknown>>)
+          : {}
+      const targetPayment = paymentsMap[payment_id]
+      if (!targetPayment) {
+        return Response.json(
+          { error: "Payment record not found." },
+          { status: 404 }
+        )
+      }
+      const refNo = String(targetPayment.reference_no ?? payment_id).trim()
+      const reviewerLabel = session.name || session.email
+      const updatedNotes = `Declined by ${reviewerLabel}: ${decline_reason}`
+      const previousData = {
+        reference_no: refNo,
+        description: String(targetPayment.description ?? "").trim(),
+        applicable_period: String(targetPayment.applicable_period ?? "").trim(),
+        amount: Number(targetPayment.amount ?? 0) || 0,
+        paid_at: String(targetPayment.paid_at ?? "").trim(),
+        status: (targetPayment.status === "Pending"
+          ? "Pending"
+          : "Paid") as PaymentStatus,
+        notes: String(targetPayment.notes ?? "").trim(),
+      }
+      const declinedData = {
+        ...previousData,
+        status: "Declined" as const,
+        notes: updatedNotes,
+      }
+      await db.ref(`residences/${id}`).update({
+        [`payments/${payment_id}/status`]: "Declined",
+        [`payments/${payment_id}/declined_reason`]: decline_reason,
+        [`payments/${payment_id}/declined_by`]: reviewerLabel,
+        [`payments/${payment_id}/declined_at`]: now,
+        [`payments/${payment_id}/notes`]: updatedNotes,
+        [`payments/${payment_id}/updated_by`]: reviewerLabel,
+        [`payments/${payment_id}/updated_at`]: now,
+        [`payments/${payment_id}/logs/${logId}`]: {
+          action: "Declined",
+          actor_name: reviewerLabel,
+          actor_id: session.userId,
+          created_at: now,
+          summary: `Declined payment ${refNo}: ${decline_reason}`,
+          data: declinedData,
+          previous_data: previousData,
+        },
+        [`logs/${logId}`]: buildLogEntry(
+          "Payment Declined",
+          `Declined payment ${refNo}: ${decline_reason}.`,
+          session,
+          now
+        ),
+        updated_at: now,
+        updated_by: session.userId,
+      })
+      return Response.json({ success: true, status: "Declined" })
     }
 
     // Update Map Info

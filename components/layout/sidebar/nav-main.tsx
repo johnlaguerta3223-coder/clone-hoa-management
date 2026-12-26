@@ -28,14 +28,9 @@ export function NavMain({
   const navigation = sidebarNavigation(accessRole, permissions)
   return (
     <>
-      {["Workspace", "Manage System", "Account"].map((group) => {
+      {["Core Modules", "Management", "Account"].map((group) => {
         const items = navigation.filter(
-          (item) =>
-            ("group" in item
-              ? item.group
-              : item.permission === "manageAccessRoles"
-                ? "Manage System"
-                : "Workspace") === group
+          (item) => ("group" in item ? item.group : "Core Modules") === group
         )
         if (!items.length) return null
         return (

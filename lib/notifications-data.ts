@@ -77,13 +77,27 @@ export async function loadNotifications(
       email?: string
       account_id?: string
       is_deleted?: unknown
+      bills?: Record<
+        string,
+        {
+          month?: string
+          amount_due?: number
+          due_date?: string
+          generated_at?: number
+        }
+      >
       payments?: Record<
         string,
         {
           reference_no?: string
+          receipt_no?: string
           amount?: number
           applicable_period?: string
           status?: string
+          declined_reason?: string
+          approved_by?: string
+          approved_at?: number
+          declined_at?: number
           added_by?: string
           created_at?: number
         }
@@ -155,24 +169,62 @@ export async function loadNotifications(
       }
     }
 
+    // Auto-generated monthly dues billing notifications for Homeowner accounts
+    if (session.role === 5 && isOwnResidence) {
+      for (const [billId, bill] of Object.entries(res.bills ?? {})) {
+        if (!bill || typeof bill !== "object" || !bill.month) continue
+        add(
+          `bill:${resId}:${billId}`,
+          `Monthly Dues Statement — ${bill.month}`,
+          `Your ${bill.month} HOA dues (PHP ${Number(bill.amount_due ?? 150).toFixed(2)}) are now billed (due ${bill.due_date || "end of month"}). Upload proof of payment in Payments & Dues.`,
+          Number(bill.generated_at ?? 0),
+          "/payment-record"
+        )
+      }
+    }
+
     for (const [payId, pay] of Object.entries(payments)) {
       if (!pay || typeof pay !== "object") continue
-      const status = pay.status === "Pending" ? "Pending" : "Paid"
+      const status =
+        pay.status === "Pending"
+          ? "Pending"
+          : pay.status === "Partially Paid"
+            ? "Partially Paid"
+            : pay.status === "Declined"
+              ? "Declined"
+              : "Paid"
       const amountStr = `PHP ${Number(pay.amount ?? 0).toLocaleString()}`
       const periodStr = pay.applicable_period
-        ? ` (${pay.applicable_period})`
+        ? ` for ${pay.applicable_period}`
         : ""
+      const receiptLabel = pay.receipt_no || pay.reference_no || payId
 
       if (session.role === 5) {
-        add(
-          `payment:${resId}:${payId}`,
-          status === "Paid"
-            ? `Payment Confirmed — OR #${pay.reference_no || payId}`
-            : `Payment Pending Approval — OR #${pay.reference_no || payId}`,
-          `${amountStr}${periodStr} recorded for ${resLabel}.`,
-          Number(pay.created_at ?? 0),
-          "/dashboard"
-        )
+        if (status === "Paid" || status === "Partially Paid") {
+          add(
+            `payment:${resId}:${payId}`,
+            `Payment Confirmed (${status}) — E-Receipt #${receiptLabel}`,
+            `Hi ${resLabel}, we have successfully received your payment of ${amountStr}${periodStr}. View or download your E-Receipt in Payments & Dues.`,
+            Number(pay.approved_at ?? pay.created_at ?? 0),
+            "/payment-record"
+          )
+        } else if (status === "Declined") {
+          add(
+            `payment:${resId}:${payId}`,
+            `Payment Proof Declined — Ref #${pay.reference_no || payId}`,
+            `Your payment submission of ${amountStr}${periodStr} was declined: ${pay.declined_reason || "Please re-check your proof of payment and re-upload."}`,
+            Number(pay.declined_at ?? pay.created_at ?? 0),
+            "/payment-record"
+          )
+        } else {
+          add(
+            `payment:${resId}:${payId}`,
+            `Payment Pending Verification — Ref #${pay.reference_no || payId}`,
+            `Your submission of ${amountStr}${periodStr} is awaiting Treasurer verification.`,
+            Number(pay.created_at ?? 0),
+            "/payment-record"
+          )
+        }
       } else if (status === "Pending" || canViewPaymentRecord) {
         const targetHref = canViewPaymentRecord
           ? "/payment-record"
@@ -182,9 +234,11 @@ export async function loadNotifications(
         add(
           `payment:${resId}:${payId}`,
           status === "Pending"
-            ? `Pending Payment Approval — OR #${pay.reference_no || payId}`
-            : `Payment Recorded — OR #${pay.reference_no || payId}`,
-          `${resLabel}: ${amountStr}${periodStr} by ${pay.added_by || "Staff"}.`,
+            ? `Pending Payment Verification — Ref #${pay.reference_no || payId}`
+            : status === "Declined"
+              ? `Payment Declined — Ref #${pay.reference_no || payId}`
+              : `Payment Confirmed (${status}) — #${receiptLabel}`,
+          `${resLabel}: ${amountStr}${periodStr} (${pay.added_by || "Staff"}).`,
           Number(pay.created_at ?? 0),
           targetHref
         )

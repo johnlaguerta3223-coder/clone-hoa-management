@@ -35,9 +35,9 @@ export function AuthCardHeader({
         {eyebrow}
       </p>
       <CardTitle>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
       </CardTitle>
-      <CardDescription className="text-xs">
+      <CardDescription className="text-sm leading-4">
         {description}
       </CardDescription>
       <CardAction className="absolute top-3 right-3">

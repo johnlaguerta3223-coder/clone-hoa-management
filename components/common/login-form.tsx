@@ -85,7 +85,7 @@ export function LoginForm({
             )}
 
             <Button
-              className="w-full text-sm mt-3"
+              className="w-full text-sm uppercase tracking-widest font-medium mt-3"
               size="lg"
               type="submit"
               disabled={isSubmitting}

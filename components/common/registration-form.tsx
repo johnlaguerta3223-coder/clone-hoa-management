@@ -150,9 +150,9 @@ export function RegistrationForm({
       {...props}
     >
       <AuthCardHeader
-        eyebrow="Create Residence Account"
+        eyebrow="Create Homeowner Account"
         title="Registration Form"
-        description="Enter your DHSUD-NCR Registration No. to register your residence account."
+        description="Enter your DHSUD-NCR Registration No. to register your homeowner account."
       />
 
       <CardContent className="py-3">
@@ -167,7 +167,6 @@ export function RegistrationForm({
                 id="reg-DHSUD-NCR"
                 name="registration_no"
                 type="text"
-                placeholder="Enter DHSUD-NCR Registration No."
                 required
                 disabled={busy}
               />
@@ -182,7 +181,6 @@ export function RegistrationForm({
                 id="reg-email"
                 name="email"
                 type="email"
-                placeholder="residence@example.com"
                 autoComplete="email"
                 required
                 disabled={busy}
@@ -198,7 +196,6 @@ export function RegistrationForm({
                 id="reg-username"
                 name="username"
                 type="text"
-                placeholder="username"
                 autoComplete="username"
                 minLength={3}
                 maxLength={80}
@@ -218,7 +215,6 @@ export function RegistrationForm({
                 id="reg-password"
                 name="password"
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
                 minLength={8}
                 maxLength={128}
                 required
@@ -235,7 +231,6 @@ export function RegistrationForm({
                 id="reg-confirm-password"
                 name="confirm_password"
                 autoComplete="new-password"
-                placeholder="Repeat password"
                 minLength={8}
                 maxLength={128}
                 toggleLabel="confirm password"

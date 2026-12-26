@@ -3,10 +3,9 @@
 import { LoaderCircle, LockIcon, LogIn, UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
@@ -104,13 +103,6 @@ export function LoginForm({
           </FieldGroup>
         </form>
       </CardContent>
-
-      <CardFooter className="justify-center">
-        <FieldDescription className="text-center text-xs">
-          Need a homeowner account to monitor your payment history? Please visit
-          the <span className="font-medium text-foreground">UHVHAI HOA Office</span>.
-        </FieldDescription>
-      </CardFooter>
     </Card>
   )
 }

@@ -26,7 +26,7 @@ import {
   type PageActionPermissions,
 } from "@/lib/access-control"
 import { OFFICIAL_STREETS } from "@/lib/hoa-masterlist"
-import type { Person } from "@/lib/workspace"
+import type { Person, ResidenceRecord } from "@/lib/workspace"
 import { DataTable } from "@/components/layout/data-table/datatable"
 import { type ColumnDef } from "@tanstack/react-table"
 import { ChangePasswordDialog } from "@/components/workspace/change-password-dialog"
@@ -459,11 +459,13 @@ function EditAccountDialog({
 
 export function AccountsClient({
   people: initialPeople,
+  residences = [],
   currentUserId,
   currentRole,
   permissions,
 }: {
   people: Person[]
+  residences?: ResidenceRecord[]
   currentUserId: string
   currentRole: AccessRole
   permissions: PageActionPermissions
@@ -478,6 +480,7 @@ export function AccountsClient({
   const [showCreateConfirm, setShowCreateConfirm] = useState(false)
   const [createRole, setCreateRole] = useState("4")
   const [createStreets, setCreateStreets] = useState<string[]>([])
+  const [createResidenceId, setCreateResidenceId] = useState("")
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null)
   const selectedPerson =
     people.find((person) => person.id === selectedPersonId) ?? null
@@ -597,6 +600,7 @@ export function AccountsClient({
             username: String(form.get("username") ?? ""),
             role: Number(form.get("role") ?? 4),
             assigned_streets: createRole === "4" ? createStreets : [],
+            residence_id: createRole === "5" ? createResidenceId : "",
             password,
             confirm_password: confirmPassword,
           }),
@@ -653,10 +657,11 @@ export function AccountsClient({
                 setShowCreatePassword(false)
                 setShowCreateConfirm(false)
                 setCreateRole(defaultCreateRole)
+                setCreateResidenceId("")
                 setOpen(true)
               }}
             >
-              <CirclePlus /> account
+              <CirclePlus /> Add account
             </Button>
           )}
         </div>
@@ -793,6 +798,48 @@ export function AccountsClient({
                       </label>
                     ))}
                   </div>
+                </div>
+              )}
+              {createRole === "5" && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="create-household">
+                    Linked Household (Strictly 1 Account per Household)
+                  </Label>
+                  <select
+                    id="create-household"
+                    value={createResidenceId}
+                    onChange={(e) => setCreateResidenceId(e.target.value)}
+                    disabled={busy}
+                    required={residences.length > 0}
+                    className="h-10 rounded-md border bg-background px-3 text-xs"
+                  >
+                    <option value="">Select household to link…</option>
+                    {residences.map((res) => {
+                      const alreadyLinked = Boolean(res.account_id)
+                      const addr = [
+                        res.street ? `${res.street} St.` : "",
+                        res.blk ? `Blk ${res.blk}` : "",
+                        res.lot ? `Lot ${res.lot}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")
+                      return (
+                        <option
+                          key={res.id}
+                          value={res.id}
+                          disabled={alreadyLinked}
+                        >
+                          {res.registration_no} · {res.name}
+                          {addr ? ` (${addr})` : ""}
+                          {alreadyLinked ? " — Already has an account" : ""}
+                        </option>
+                      )
+                    })}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Each registered household is limited to one Homeowner portal
+                    account.
+                  </p>
                 </div>
               )}
               <div className="grid gap-1.5">

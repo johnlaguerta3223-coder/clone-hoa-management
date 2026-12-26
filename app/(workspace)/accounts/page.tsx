@@ -11,6 +11,7 @@ export default async function AccountsPage() {
       <PageHeading module="accounts" />
       <AccountsClient
         people={data.people}
+        residences={data.residences.filter((r) => r.is_deleted === 0)}
         currentUserId={session.userId}
         currentRole={session.role}
         permissions={session.permissions}

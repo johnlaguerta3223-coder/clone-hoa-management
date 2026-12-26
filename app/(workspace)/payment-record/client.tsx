@@ -609,7 +609,7 @@ export function PaymentRecordPageClient({
         <Card>
           <CardHeader>
             <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-              Pending Admin Approval
+              Pending Verification
             </CardTitle>
             <CardAction>
               <Clock className="size-4 text-muted-foreground" />
@@ -618,7 +618,7 @@ export function PaymentRecordPageClient({
           <CardContent>
             <p className="text-2xl font-bold">{totalPendingCount}</p>
             <CardDescription className="mt-1 text-xs">
-              Awaiting administrator verification
+              Awaiting Treasurer / Officer verification
             </CardDescription>
           </CardContent>
         </Card>
@@ -675,7 +675,7 @@ export function PaymentRecordPageClient({
               htmlFor="filter-residence"
               className="text-xs text-muted-foreground"
             >
-              Residence
+              Household
             </Label>
             <select
               id="filter-residence"
@@ -683,7 +683,7 @@ export function PaymentRecordPageClient({
               onChange={(e) => setResidenceFilter(e.target.value)}
               className="h-9 max-w-xs rounded-md border bg-background px-3 text-xs"
             >
-              <option value="all">All Residences</option>
+              <option value="all">All Households</option>
               {residences.map((res) => (
                 <option key={res.id} value={res.id}>
                   {res.registration_no} · {res.name}
@@ -1085,7 +1085,7 @@ export function PaymentRecordPageClient({
             <div className="grid gap-4">
               <div className="grid gap-1.5">
                 <Label htmlFor="create-payment-residence">
-                  Select Residence (DHSUD-NCR Registration No.)
+                  Select Household (DHSUD-NCR Registration No.)
                 </Label>
                 <select
                   id="create-payment-residence"

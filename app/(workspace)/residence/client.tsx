@@ -443,12 +443,12 @@ export function CreatePaymentForm({
           <span className="text-muted-foreground">Payment Status:</span>
           {currentRole === 1 ? (
             <Badge variant={status === "Paid" ? "default" : "secondary"}>
-              {status} (Root choice)
+              {status} (President choice)
             </Badge>
           ) : currentRole <= 3 ? (
-            <Badge>Paid (Automatic for Admin)</Badge>
+            <Badge>Paid (Verified by Officer)</Badge>
           ) : (
-            <Badge variant="secondary">Pending (Approval by Admin)</Badge>
+            <Badge variant="secondary">Pending Verification by Treasurer</Badge>
           )}
         </div>
       </div>
@@ -2620,11 +2620,13 @@ function ImportResidenceDialog({
 
 function ResidenceRowActions({
   residence,
+  allResidences = [],
   currentRole,
   permissions,
   onRefresh,
 }: {
   residence: ResidenceRecord
+  allResidences?: ResidenceRecord[]
   currentRole: AccessRole
   permissions: PageActionPermissions
   onRefresh: () => void
@@ -2769,9 +2771,10 @@ function ResidenceRowActions({
 
       {edit && (
         <ResidenceFormDialog
-          title="Edit residence"
-          description="Update the residence registration, homeowner, ownership, and vehicle details."
+          title="Edit Household Record"
+          description="Update standardized household details with live AI duplicate detection."
           recordId={residence.id}
+          existingResidences={allResidences}
           initial={{
             registration_no: residence.registration_no,
             name: residence.name,
@@ -2988,6 +2991,7 @@ export function ResidenceClient({
       cell: ({ row }) => (
         <ResidenceRowActions
           residence={row.original}
+          allResidences={residences}
           currentRole={currentRole}
           permissions={permissions}
           onRefresh={refreshList}

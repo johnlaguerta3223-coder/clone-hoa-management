@@ -544,7 +544,7 @@ export default async function DashboardPage() {
               <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Admin
+                    HOA Officers
                   </p>
                   <ShieldCheck className="size-4 text-primary" />
                 </div>
@@ -552,14 +552,14 @@ export default async function DashboardPage() {
                   {totalAdmin}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Administrator accounts
+                  Secretary &amp; Treasurer accounts
                 </p>
               </div>
 
               <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Collector
+                    Collectors
                   </p>
                   <UserCheck className="size-4 text-blue-600" />
                 </div>
@@ -567,14 +567,14 @@ export default async function DashboardPage() {
                   {totalCollector}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Authorized dues collectors
+                  Authorized field collectors
                 </p>
               </div>
 
               <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Residence
+                    Households
                   </p>
                   <Building2 className="size-4 text-indigo-600" />
                 </div>
@@ -664,7 +664,7 @@ export default async function DashboardPage() {
                       Total Pending Dues
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {totalPendingCount} pending verification by Admin
+                      {totalPendingCount} awaiting Treasurer verification
                     </p>
                   </div>
                 </div>
@@ -850,54 +850,56 @@ export default async function DashboardPage() {
       ) : null}
 
       {/* COLLECTOR SUMMARY CARDS */}
-      {/* {isCollector ? (
+      {isCollector ? (
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-4">
+          <div className="rounded-xl border border-red-200/80 bg-red-50/40 p-4 dark:border-red-900/50 dark:bg-red-950/20">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-wider text-red-700 uppercase">
-                Unpaid Residences
+              <p className="text-xs font-semibold tracking-wider text-red-700 uppercase dark:text-red-300">
+                Unpaid Households
               </p>
               <XCircle className="size-4 text-red-600" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-red-700">
+            <p className="mt-2 text-2xl font-bold text-red-700 dark:text-red-300">
               {unpaidResidencesCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Residences with no paid dues record
+              Households with unpaid dues
             </p>
           </div>
 
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-wider text-amber-800 uppercase">
-                Pending Approval
+              <p className="text-xs font-semibold tracking-wider text-amber-800 uppercase dark:text-amber-300">
+                Pending Verification
               </p>
               <Clock className="size-4 text-amber-600" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-amber-700">
+            <p className="mt-2 text-2xl font-bold text-amber-700 dark:text-amber-300">
               {totalPendingCount}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Payments awaiting Admin verification
+              Collections awaiting Treasurer approval
             </p>
           </div>
 
           <div className="rounded-xl border border-border/80 bg-card p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                Total Residence
+                Quick Actions
               </p>
-              <Users className="size-4 text-primary" />
+              <CreditCard className="size-4 text-primary" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-foreground">
-              {totalResidence}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Active registered households
-            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link href="/collector-payments">Record Collection</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/reports">Daily Summary</Link>
+              </Button>
+            </div>
           </div>
         </div>
-      ) : null} */}
+      ) : null}
 
       {/* RESIDENCE HOUSEHOLD BANNER */}
       {isResidence && myResidence && myStanding ? (

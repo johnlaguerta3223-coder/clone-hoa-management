@@ -21,6 +21,7 @@ const createSchema = z
       ),
     role: z.coerce.number().int().min(1).max(5),
     assigned_streets: z.array(z.string().trim().min(1).max(120)).optional().default([]),
+    residence_id: z.string().trim().max(128).optional().default(""),
     password: z
       .string()
       .min(8, "Password must be at least 8 characters.")
@@ -143,15 +144,49 @@ export async function POST(request: Request) {
 
     if (input.role === 1 && session.role !== 1) {
       return Response.json(
-        { error: "Only Root can create Root accounts." },
+        { error: "Only the HOA Admin (President) can create President accounts." },
         { status: 403 }
       )
     }
     if (input.role === 2 && session.role > 2) {
       return Response.json(
-        { error: "Only Root or Super Admin can create Super Admin accounts." },
+        { error: "Only the President or Secretary can create Secretary accounts." },
         { status: 403 }
       )
+    }
+
+    // Strictly enforce 1 Homeowner account per Household
+    let linkedResidenceId = ""
+    if (input.role === 5 && input.residence_id) {
+      const resSnap = await db.ref(`residences/${input.residence_id}`).get()
+      const resData = resSnap.val() as {
+        account_id?: string
+        is_deleted?: unknown
+        registration_no?: string
+      } | null
+      if (!resData || resData.is_deleted === 1 || resData.is_deleted === true) {
+        return Response.json(
+          { error: "Selected household record was not found." },
+          { status: 404 }
+        )
+      }
+      if (resData.account_id) {
+        const linkedAccSnap = await db
+          .ref(`accounts/${resData.account_id}`)
+          .get()
+        const linkedAcc = linkedAccSnap.val() as {
+          is_deleted?: unknown
+        } | null
+        if (linkedAcc && linkedAcc.is_deleted !== 1 && linkedAcc.is_deleted !== true) {
+          return Response.json(
+            {
+              error: `Household ${resData.registration_no || input.residence_id} already has an active Homeowner account (strictly 1 account per household).`,
+            },
+            { status: 409 }
+          )
+        }
+      }
+      linkedResidenceId = input.residence_id
     }
 
     const user = await getAdminAuth().createUser({
@@ -186,6 +221,14 @@ export async function POST(request: Request) {
         created_at: now,
         updated_at: now,
       },
+      ...(linkedResidenceId
+        ? {
+            [`residences/${linkedResidenceId}/account_id`]: user.uid,
+            [`residences/${linkedResidenceId}/email`]: email,
+            [`residences/${linkedResidenceId}/updated_at`]: now,
+            [`residences/${linkedResidenceId}/updated_by`]: session.userId,
+          }
+        : {}),
     })
 
     return Response.json({ success: true, id: user.uid })

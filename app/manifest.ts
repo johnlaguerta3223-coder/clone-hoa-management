@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "UHVHAI HOA Management System",
     short_name: "UHVHAI HOA",
     description:
-      "Homeowners Association Management System & Mobile Collector Payment Terminal",
+      "Homeowners Association Management System for United Hillcrest Village (UHVHAI)",
     start_url: "/",
     scope: "/",
     display: "standalone",

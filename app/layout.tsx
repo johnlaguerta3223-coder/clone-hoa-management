@@ -21,13 +21,13 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  applicationName: "Web-Based Transaction Terminal System — UHVHAI",
+  applicationName: "UHVHAI — HOA Management System",
   title: {
-    default: "Web-Based Transaction Terminal System — UHVHAI",
-    template: "%s | Web-Based Transaction Terminal System — UHVHAI",
+    default: "UHVHAI — HOA Management System",
+    template: "%s | UHVHAI — HOA Management System",
   },
   description:
-    "Web-Based Transaction Terminal System for United Hillcrest Village Homeowners Association, Inc. (UHVHAI)",
+    "Homeowners Association Management System for United Hillcrest Village Homeowners Association, Inc. (UHVHAI)",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

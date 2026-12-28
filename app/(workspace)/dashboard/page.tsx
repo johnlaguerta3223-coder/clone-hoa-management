@@ -8,10 +8,13 @@ import {
   Clock,
   CreditCard,
   FileText,
+  History,
+  House,
   MapPin,
   Megaphone,
   Receipt,
   ShieldCheck,
+  Sparkles,
   User,
   UserCheck,
   Users,
@@ -43,6 +46,7 @@ import {
   effectiveCollectorStatus,
   summarizeResidenceDues,
 } from "@/lib/collector-status"
+import { scanHouseholdDataQuality } from "@/lib/duplicate-detection"
 import { loadHoaExpenses } from "@/lib/expenses-data"
 import {
   HOA_TARGET_HOUSEHOLDS,
@@ -182,10 +186,37 @@ export default async function DashboardPage() {
     (res) => !(res.payments ?? []).some((p) => p.status === "Paid")
   ).length
 
-  const isRootOrAdmin =
-    session.role === 1 || session.role === 2 || session.role === 3
+  const isPresident = session.role === 1
+  const isSecretary = session.role === 2
+  const isTreasurer = session.role === 3
+  const isFinanceOfficer = isPresident || isTreasurer
   const isCollector = session.role === 4
   const isResidence = session.role === 5
+
+  const qualityReport = isSecretary
+    ? scanHouseholdDataQuality(activeResidences)
+    : null
+  const ownerCount = activeResidences.filter(
+    (r) => r.ownership === "Owner"
+  ).length
+  const tenantCount = activeResidences.filter(
+    (r) => r.ownership === "Tenant"
+  ).length
+  const nonOccupantCount = activeResidences.filter(
+    (r) => r.ownership === "Non-Occupant"
+  ).length
+  const recentHouseholdLogs = isSecretary
+    ? activeResidences
+        .flatMap((res) =>
+          (res.logs ?? []).map((log) => ({
+            ...log,
+            householdName: res.name,
+            registration_no: res.registration_no,
+          }))
+        )
+        .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
+        .slice(0, 12)
+    : []
 
   const displayedPayments = isResidence
     ? residentPayments
@@ -353,8 +384,284 @@ export default async function DashboardPage() {
         unpaidCount={unpaidResidencesCount}
       />
 
-      {/* ALL ACCOUNTS: 4 MONTHLY DUES SUMMARY CARDS */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* SECRETARY DASHBOARD: HOUSEHOLD MASTERLIST, DATA QUALITY, ANNOUNCEMENTS & CHANGE HISTORY */}
+      {isSecretary && qualityReport ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                  Registered Households
+                </CardTitle>
+                <CardAction>
+                  <House className="size-4 text-primary" />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">
+                  {qualityReport.totalRecords}
+                </p>
+                <CardDescription className="mt-1 text-xs">
+                  {ownerCount} Owners · {tenantCount} Tenants ·{" "}
+                  {nonOccupantCount} Non-Occupants
+                </CardDescription>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                  Data Quality Score
+                </CardTitle>
+                <CardAction>
+                  <CheckCircle2 className="size-4 text-primary" />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold text-primary">
+                  {qualityReport.qualityScore}%
+                </p>
+                <CardDescription className="mt-1 text-xs">
+                  {qualityReport.cleanRecords} of {qualityReport.totalRecords}{" "}
+                  records complete &amp; standardized
+                </CardDescription>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                  AI Duplicate Alerts
+                </CardTitle>
+                <CardAction>
+                  <Sparkles className="size-4 text-primary" />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <p
+                  className={`text-2xl font-bold ${
+                    qualityReport.duplicatePairs.length > 0
+                      ? "text-destructive"
+                      : "text-primary"
+                  }`}
+                >
+                  {qualityReport.duplicatePairs.length}
+                </p>
+                <CardDescription className="mt-1 text-xs">
+                  Suspected duplicate household pairs
+                </CardDescription>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                  Incomplete Records
+                </CardTitle>
+                <CardAction>
+                  <AlertTriangle className="size-4 text-amber-600" />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <p
+                  className={`text-2xl font-bold ${
+                    qualityReport.incompleteRecords.length > 0
+                      ? "text-amber-600"
+                      : "text-primary"
+                  }`}
+                >
+                  {qualityReport.incompleteRecords.length}
+                </p>
+                <CardDescription className="mt-1 text-xs">
+                  Missing Street, Block/Lot, or House #
+                </CardDescription>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">
+                      Household Standing &amp; Record Controls
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Secretary scope: masterlist validation, archive recovery,
+                      and 1-account-per-household provisioning
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-lg border bg-muted/20 p-3">
+                    <p className="text-[11px] text-muted-foreground">
+                      Good Standing
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-primary">
+                      {goodStandingCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border bg-muted/20 p-3">
+                    <p className="text-[11px] text-muted-foreground">Late</p>
+                    <p className="mt-1 text-xl font-bold">
+                      {lateStandingCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border bg-muted/20 p-3">
+                    <p className="text-[11px] text-muted-foreground">
+                      Delinquent
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-destructive">
+                      {delinquentStandingCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border bg-muted/20 p-3">
+                    <p className="text-[11px] text-muted-foreground">Exempt</p>
+                    <p className="mt-1 text-xl font-bold">
+                      {exemptStandingCount}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button asChild size="sm">
+                    <Link href="/residence">Open Household Masterlist</Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/accounts">Provision Homeowner Account</Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/archive-residence">Archived Households</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">
+                      Centralized HOA Announcements
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      {activeAnnouncements.length} published notice
+                      {activeAnnouncements.length === 1 ? "" : "s"} visible to
+                      homeowners &amp; collectors
+                    </CardDescription>
+                  </div>
+                  <Button asChild size="xs" variant="outline">
+                    <Link href="/announcements">Manage</Link>
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {activeAnnouncements.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
+                    No active HOA announcements published yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {activeAnnouncements.slice(0, 4).map((a) => (
+                      <div
+                        key={a.id}
+                        className="rounded-lg border bg-muted/20 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            {a.title}
+                          </span>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {a.category}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                          {a.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <section className="rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex size-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                  <History className="size-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    Recent Household Change History
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Latest masterlist edits, validations, and updates across the
+                    village
+                  </p>
+                </div>
+              </div>
+              <Button asChild variant="ghost" size="xs">
+                <Link href="/reports" className="gap-1 text-xs">
+                  Full Audit Trail
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            </div>
+            {recentHouseholdLogs.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                No recent household change logs yet.
+              </p>
+            ) : (
+              <div className="mt-3 divide-y text-xs">
+                {recentHouseholdLogs.map((log) => (
+                  <div
+                    key={`${log.registration_no}-${log.id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="text-[10px]">
+                          {log.action}
+                        </Badge>
+                        <span className="font-semibold">
+                          {log.householdName}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          ({log.registration_no})
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">{log.details}</p>
+                    </div>
+                    <div className="text-right text-[11px] text-muted-foreground">
+                      <p className="font-medium text-foreground">
+                        {log.actor_name}
+                      </p>
+                      <p>
+                        {log.created_at
+                          ? new Date(log.created_at).toLocaleString("en-PH", {
+                              timeZone: "Asia/Manila",
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : "—"}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {/* MONTHLY DUES 4 SUMMARY CARDS (PRESIDENT, TREASURER, COLLECTOR, HOMEOWNER) */}
+      {!isSecretary ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader>
             <CardTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
@@ -429,9 +736,10 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+      ) : null}
 
-      {/* ROOT, SUPER ADMIN & ADMIN STANDING + COLLECTION VS TARGET & EXPENSES */}
-      {isRootOrAdmin ? (
+      {/* PRESIDENT & TREASURER STANDING + COLLECTION VS TARGET & EXPENSES */}
+      {isFinanceOfficer ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader>
@@ -535,10 +843,13 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
-      {/* ROOT & ADMIN SUMMARY CARDS */}
-      {isRootOrAdmin ? (
-        <div className="grid gap-3 md:grid-cols-2">
-          {/* Top row: People / Accounts */}
+      {/* EXECUTIVE SUMMARY CARDS (PRESIDENT = FULL ACCOUNTS + FINANCIALS; TREASURER = FINANCIALS ONLY) */}
+      {isFinanceOfficer ? (
+        <div
+          className={`grid gap-3 ${isPresident ? "md:grid-cols-2" : "md:grid-cols-1"}`}
+        >
+          {/* Top row: People / Accounts (President Executive Oversight Only) */}
+          {isPresident ? (
           <div className="grid gap-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
@@ -617,8 +928,11 @@ export default async function DashboardPage() {
               </div>
             </div>
           </div>
+          ) : null}
           {/* Dues & Remittance Summary Cards: Total Paid & Total Pending */}
-          <div className="grid gap-3">
+          <div
+            className={`grid gap-3 ${isTreasurer ? "sm:grid-cols-2" : ""}`}
+          >
             <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -692,8 +1006,8 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
-      {/* ROOT & ADMIN ANALYTICS: PAYMENT PER MONTH, PAID/OVERDUE PIE CHART & LATEST PAYMENTS */}
-      {isRootOrAdmin ? (
+      {/* PRESIDENT & TREASURER ANALYTICS: PAYMENT PER MONTH, PAID/OVERDUE PIE CHART & LATEST PAYMENTS */}
+      {isFinanceOfficer ? (
         <>
           <AdminDashboardAnalytics
             monthlyByYear={monthlyByYear}
@@ -1041,7 +1355,7 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {isRootOrAdmin ? (
+            {isPresident || isSecretary ? (
               <Button asChild variant="ghost" size="xs">
                 <Link href="/announcements" className="gap-1 text-xs">
                   View all

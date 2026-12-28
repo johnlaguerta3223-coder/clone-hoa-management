@@ -33,14 +33,30 @@ export function UserBanner({
   let buttonLabel = "Financial Reports"
   let buttonHref = "/reports"
 
-  if (role === 1 || role === 2 || role === 3) {
+  if (role === 1) {
     summaryLine =
       pendingPaymentsCount > 0
-        ? `${pendingPaymentsCount} payment verification${
+        ? `Executive Oversight · ${pendingPaymentsCount} pending payment${
             pendingPaymentsCount > 1 ? "s" : ""
-          } waiting for review · Manage households, dues verification, and monthly financial reports.`
-        : "All household records, monthly dues verification, and consolidated financial reports are ready."
-    buttonLabel = pendingPaymentsCount > 0 ? "Review payments" : "View Reports"
+          } awaiting verification · Full access across households, finances, and reports.`
+        : "Executive Oversight · All households, monthly dues, operating expenses, and consolidated financial reports are up to date."
+    buttonLabel = "Financial Reports"
+    buttonHref = "/reports"
+  } else if (role === 2) {
+    summaryLine =
+      `Records & Masterlist Administration · ${totalAnnouncements} active HOA announcement${
+        totalAnnouncements === 1 ? "" : "s"
+      } · Maintain clean household data, AI duplicate checks, and 1-per-household accounts.`
+    buttonLabel = "Manage Households"
+    buttonHref = "/residence"
+  } else if (role === 3) {
+    summaryLine =
+      pendingPaymentsCount > 0
+        ? `Treasury & Collections · ${pendingPaymentsCount} payment submission${
+            pendingPaymentsCount > 1 ? "s" : ""
+          } waiting for your verification · Manage dues, QR Ph, expenses, and financial reports.`
+        : "Treasury & Collections · Monitor monthly dues collection, operating expenses, and consolidated financial summaries."
+    buttonLabel = pendingPaymentsCount > 0 ? "Verify Payments" : "Financial Reports"
     buttonHref = pendingPaymentsCount > 0 ? "/payment-record" : "/reports"
   } else if (role === 4) {
     headline = `Hello Collector ${firstName}!`

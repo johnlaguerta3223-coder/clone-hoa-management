@@ -61,11 +61,11 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await getCurrentSession()
-    if (!session || session.role > 3) {
+    if (!session || (session.role !== 1 && session.role !== 3)) {
       return Response.json(
         {
           error:
-            "Only HOA Officers (President, Secretary, or Treasurer) can update the official payment QR code.",
+            "Only the HOA President or Treasurer can update the official payment QR code.",
         },
         { status: 403 }
       )

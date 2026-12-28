@@ -26,11 +26,11 @@ function normalizeMonthKey(month: string): string {
 export async function POST(request: Request) {
   try {
     const session = await getCurrentSession()
-    if (!session || session.role > 3) {
+    if (!session || (session.role !== 1 && session.role !== 3)) {
       return Response.json(
         {
           error:
-            "Only HOA Officers (President, Secretary, or Treasurer) can generate monthly dues.",
+            "Only the HOA President or Treasurer can generate monthly dues.",
         },
         { status: 403 }
       )

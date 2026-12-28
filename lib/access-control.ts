@@ -30,17 +30,17 @@ export type PermissionMatrix = Record<string, Record<string, boolean>>
 
 export const PAGE_ACCESS = {
   dashboard: [1, 2, 3, 4, 5],
-  accounts: [1, 2, 3],
+  accounts: [1, 2],
   residence: [1, 2, 3, 4],
   paymentRecord: [1, 2, 3, 4, 5],
   collectorPayments: [1, 2, 3, 4],
   reports: [1, 2, 3, 4],
-  expenses: [1, 2, 3],
+  expenses: [1, 3],
   announcements: [1, 2, 3, 4, 5],
-  archiveResidence: [1, 2, 3],
-  termsAndConditions: [1, 2],
-  systemSettings: [1, 2],
-  manageAccessRoles: [1, 2],
+  archiveResidence: [1, 2],
+  termsAndConditions: [1],
+  systemSettings: [1],
+  manageAccessRoles: [1],
   profile: [1, 2, 3, 4, 5],
 } as const satisfies Record<string, readonly AccessRole[]>
 
@@ -88,15 +88,35 @@ function defaultActionPermission(
   }
 
   if (role === 2) {
-    // Super Admin default: can add, edit, and delete on allowed pages
-    if (page === "dashboard") return false
-    return action === "add" || action === "edit" || action === "delete"
+    // Secretary: Primary owner of Households, Archive, Announcements & Homeowner Account provisioning; read-only on Payments/Reports
+    if (page === "residence" || page === "announcements") {
+      return action === "add" || action === "edit" || action === "delete"
+    }
+    if (page === "accounts") {
+      return action === "add" || action === "edit"
+    }
+    if (page === "archiveResidence" || page === "profile") {
+      return action === "edit"
+    }
+    return false
   }
 
   if (role === 3) {
-    // Admin default: can add and edit on allowed pages, delete false by default
-    if (page === "dashboard") return false
-    return action === "add" || action === "edit"
+    // Treasurer: Primary owner of Payments, Verification, Operating Expenses, Reports & Payment Notices; read-only on Households
+    if (page === "expenses") {
+      return action === "add" || action === "edit" || action === "delete"
+    }
+    if (
+      page === "paymentRecord" ||
+      page === "collectorPayments" ||
+      page === "announcements"
+    ) {
+      return action === "add" || action === "edit"
+    }
+    if (page === "profile") {
+      return action === "edit"
+    }
+    return false
   }
 
   if (role === 4) {
@@ -174,6 +194,30 @@ export function normalizePermissionMatrix(
       for (const role of ALL_ROLE_IDS) {
         if (role === 1) {
           base[key][String(role)] = true
+          continue
+        }
+
+        // Enforce strict Separation of Duties ceiling for Secretary (2), Treasurer (3), Collector (4), Homeowner (5)
+        const roleAllowedOnPage = (
+          PAGE_ACCESS[page] as readonly number[]
+        ).includes(role)
+        if (!roleAllowedOnPage) {
+          base[key][String(role)] = false
+          continue
+        }
+
+        // Keep Secretary read-only on payment mutations and Treasurer read-only on household mutations
+        if (
+          (role === 2 &&
+            (page === "paymentRecord" || page === "collectorPayments") &&
+            action !== "page" &&
+            action !== "view") ||
+          (role === 3 &&
+            page === "residence" &&
+            action !== "page" &&
+            action !== "view")
+        ) {
+          base[key][String(role)] = false
           continue
         }
 
@@ -304,6 +348,23 @@ export function canAccess(
   matrix?: PermissionMatrix
 ) {
   if (role === 1) return true
+
+  if (!(PAGE_ACCESS[permission] as readonly number[]).includes(role)) {
+    return false
+  }
+
+  if (
+    (role === 2 &&
+      (permission === "paymentRecord" || permission === "collectorPayments") &&
+      action !== "page" &&
+      action !== "view") ||
+    (role === 3 &&
+      permission === "residence" &&
+      action !== "page" &&
+      action !== "view")
+  ) {
+    return false
+  }
 
   const configured = matrix?.[`${permission}:${action}`]?.[String(role)]
   if (typeof configured === "boolean") {

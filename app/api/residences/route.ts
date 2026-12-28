@@ -804,13 +804,13 @@ export async function PATCH(request: Request) {
       return Response.json({ success: true })
     }
 
-    // Approve Pending Payment Record (Admin, Secretary, or Treasurer)
+    // Approve Pending Payment Record (President or Treasurer only — Separation of Duties)
     if (body.action === "approve_payment") {
-      if (session.role > 3) {
+      if (session.role !== 1 && session.role !== 3) {
         return Response.json(
           {
             error:
-              "Only HOA Officers (President, Secretary, or Treasurer) can approve pending payments.",
+              "Only the HOA President or Treasurer can verify and approve pending payments.",
           },
           { status: 403 }
         )
@@ -917,13 +917,13 @@ export async function PATCH(request: Request) {
       })
     }
 
-    // Decline Pending Payment Record (Admin, Secretary, or Treasurer)
+    // Decline Pending Payment Record (President or Treasurer only — Separation of Duties)
     if (body.action === "decline_payment") {
-      if (session.role > 3) {
+      if (session.role !== 1 && session.role !== 3) {
         return Response.json(
           {
             error:
-              "Only HOA Officers (President, Secretary, or Treasurer) can decline payments.",
+              "Only the HOA President or Treasurer can decline payments.",
           },
           { status: 403 }
         )

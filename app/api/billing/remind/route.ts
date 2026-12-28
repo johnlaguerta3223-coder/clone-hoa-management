@@ -16,11 +16,11 @@ const remindSchema = z.object({
 export async function POST(request: Request) {
   try {
     const session = await getCurrentSession()
-    if (!session || session.role > 3) {
+    if (!session || (session.role !== 1 && session.role !== 3)) {
       return Response.json(
         {
           error:
-            "Only HOA Officers (President, Secretary, or Treasurer) can send payment reminders.",
+            "Only the HOA President or Treasurer can send payment reminders.",
         },
         { status: 403 }
       )

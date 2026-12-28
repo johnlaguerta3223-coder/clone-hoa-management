@@ -3089,7 +3089,7 @@ export function ResidenceClient({
               </Badge>
             )}
           </Button>
-          {currentRole <= 3 && (
+          {currentRole <= 2 && (
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link href="/archive-residence">
                 <Archive className="size-4" />

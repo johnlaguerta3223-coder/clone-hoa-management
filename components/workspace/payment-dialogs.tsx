@@ -31,7 +31,47 @@ import {
   type ResidenceRecord,
 } from "@/lib/workspace"
 import { requestJson } from "@/services/api-client"
+import type { HoaPaymentQrConfig } from "@/app/api/payments/qr-config/route"
 import type { FlattenedPaymentRow } from "@/app/(workspace)/payment-record/client"
+
+async function compressQrImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error("Failed to read QR image."))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error("Invalid QR image file."))
+      img.onload = () => {
+        const maxDim = 900
+        let { width, height } = img
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width)
+            width = maxDim
+          } else {
+            width = Math.round((width * maxDim) / height)
+            height = maxDim
+          }
+        }
+        const canvas = document.createElement("canvas")
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext("2d")
+        if (!ctx) {
+          resolve(String(reader.result))
+          return
+        }
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(0, 0, width, height)
+        ctx.drawImage(img, 0, 0, width, height)
+        // High quality JPEG keeps QR code edges crisp & scannable while staying compact
+        resolve(canvas.toDataURL("image/jpeg", 0.88))
+      }
+      img.src = String(reader.result)
+    }
+    reader.readAsDataURL(file)
+  })
+}
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -667,118 +707,76 @@ export function ValidatePaymentDialog({
   )
 }
 
-export function PayOnlineDialog({
-  residence,
+export function ManagePaymentQrDialog({
+  initialQr,
   onClose,
-  onPaid,
+  onSaved,
 }: {
-  residence: ResidenceRecord
+  initialQr: HoaPaymentQrConfig | null
   onClose: () => void
-  onPaid: () => void
+  onSaved: () => void
 }) {
-  const defaultMonth = currentBillingMonthLabel()
-  const [period, setPeriod] = useState(
-    (PERMISSION_ACTION_MONTHS as readonly string[]).includes(defaultMonth)
-      ? defaultMonth
-      : PERMISSION_ACTION_MONTHS[PERMISSION_ACTION_MONTHS.length - 1]
+  const [qrImage, setQrImage] = useState(initialQr?.qr_image ?? "")
+  const [accountName, setAccountName] = useState(
+    initialQr?.account_name ?? "UHVHAI HOA Collection (GCash / QR Ph)"
   )
-  const [amount, setAmount] = useState(String(HOA_MONTHLY_DUES_RATE))
-  const [method, setMethod] = useState<"QR Ph" | "GCash" | "Maya">("QR Ph")
+  const [accountNumber, setAccountNumber] = useState(
+    initialQr?.account_number ?? ""
+  )
+  const [channelLabel, setChannelLabel] = useState(
+    initialQr?.channel_label ?? "GCash / QR Ph (All PH Banks & E-Wallets)"
+  )
+  const [instructions, setInstructions] = useState(
+    initialQr?.instructions ??
+      "Scan this QR code using GCash, Maya, or any QR Ph banking app, send your monthly dues (PHP 150.00/mo), then submit your Reference No. and receipt screenshot for Treasurer verification."
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [sandboxSession, setSandboxSession] = useState<{
-    session_id: string
-    gateway_ref: string
-    method: string
-    amount: number
-    applicable_period: string
-  } | null>(null)
-  const [completedReceipt, setCompletedReceipt] = useState<{
-    receipt_no: string
-    reference_no: string
-    status: string
-  } | null>(null)
 
-  async function startCheckout(e: React.FormEvent) {
-    e.preventDefault()
-    if (busy) return
-    setBusy(true)
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
     setError("")
     try {
-      const res = await requestJson<{
-        mode: "paymongo" | "sandbox"
-        session_id: string
-        checkout_url?: string
-        gateway_ref: string
-        method?: string
-        amount?: number
-        applicable_period?: string
-      }>(
-        "/api/payments/online/checkout",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            residence_id: residence.id,
-            applicable_period: period,
-            amount: Number(amount) || HOA_MONTHLY_DUES_RATE,
-            method,
-          }),
-        },
-        "Unable to initialize online payment."
-      )
-
-      if (res.mode === "paymongo" && res.checkout_url) {
-        window.location.href = res.checkout_url
-        return
-      }
-
-      setSandboxSession({
-        session_id: res.session_id,
-        gateway_ref: res.gateway_ref,
-        method: res.method || method,
-        amount: res.amount ?? (Number(amount) || HOA_MONTHLY_DUES_RATE),
-        applicable_period: res.applicable_period || period,
-      })
+      const processed = await compressQrImageToDataUrl(file)
+      setQrImage(processed)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to initialize online payment."
+        err instanceof Error ? err.message : "Unable to load QR image."
       )
-    } finally {
-      setBusy(false)
     }
   }
 
-  async function authorizeSandboxPayment() {
-    if (!sandboxSession || busy) return
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    if (!qrImage) {
+      setError("Please upload a GCash or QR Ph image.")
+      return
+    }
     setBusy(true)
     setError("")
     try {
-      const res = await requestJson<{
-        success: boolean
-        receipt_no: string
-        reference_no: string
-        status: string
-      }>(
-        "/api/payments/online/confirm",
+      await requestJson(
+        "/api/payments/qr-config",
         {
           method: "POST",
-          body: JSON.stringify({ session_id: sandboxSession.session_id }),
+          body: JSON.stringify({
+            qr_image: qrImage,
+            account_name: accountName,
+            account_number: accountNumber,
+            channel_label: channelLabel,
+            instructions,
+          }),
         },
-        "Unable to confirm online payment."
+        "Unable to save HOA QR Ph settings."
       )
-      setCompletedReceipt({
-        receipt_no: res.receipt_no,
-        reference_no: res.reference_no,
-        status: res.status,
-      })
-      onPaid()
+      onSaved()
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to confirm online payment."
+          : "Unable to save HOA QR Ph settings."
       )
     } finally {
       setBusy(false)
@@ -789,34 +787,241 @@ export function PayOnlineDialog({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         showCloseButton={!busy}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <QrCode className="size-5 text-primary" />
-            Pay HOA Dues Online
+            Official HOA QR Ph / GCash Setup
           </DialogTitle>
           <DialogDescription>
-            Instant online settlement via QR Ph, GCash, or Maya. Your account
-            updates automatically with an Official Digital E-Receipt.
+            Upload the scannable GCash or Bank QR Ph image that homeowners will
+            scan when paying monthly dues online.
           </DialogDescription>
         </DialogHeader>
 
-        {completedReceipt ? (
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="hoa-qr-file">
+              Upload Scannable QR Ph / GCash Image
+            </Label>
+            <Input
+              id="hoa-qr-file"
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              disabled={busy}
+            />
+            {qrImage ? (
+              <div className="mt-2 flex flex-col items-center rounded-xl border bg-white p-3">
+                <img
+                  src={qrImage}
+                  alt="HOA QR Ph preview"
+                  className="max-h-64 rounded object-contain"
+                />
+                <p className="mt-2 text-[11px] text-slate-600">
+                  Preview — try scanning this with GCash or your banking app!
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                No QR image uploaded yet. Upload your GCash or Bank QR Ph image
+                above.
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="qr-acc-name">Account Name</Label>
+              <Input
+                id="qr-acc-name"
+                value={accountName}
+                onChange={(e) => setAccountName(e.target.value)}
+                placeholder="e.g. UHVHAI HOA / Test GCash"
+                disabled={busy}
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="qr-acc-num">Account / Mobile No. (Optional)</Label>
+              <Input
+                id="qr-acc-num"
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder="e.g. 09XX-XXX-XXXX"
+                disabled={busy}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="qr-channel-label">Supported Channels Label</Label>
+            <Input
+              id="qr-channel-label"
+              value={channelLabel}
+              onChange={(e) => setChannelLabel(e.target.value)}
+              disabled={busy}
+              required
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="qr-instructions">Payment Instructions</Label>
+            <textarea
+              id="qr-instructions"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              rows={3}
+              disabled={busy}
+              className="w-full rounded-md border bg-background p-2.5 text-xs"
+            />
+          </div>
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !qrImage}>
+              {busy ? "Saving…" : "Save Official QR Code"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function PayOnlineDialog({
+  residence,
+  qrConfig,
+  onClose,
+  onPaid,
+}: {
+  residence: ResidenceRecord
+  qrConfig: HoaPaymentQrConfig | null
+  onClose: () => void
+  onPaid: () => void
+}) {
+  const defaultMonth = currentBillingMonthLabel()
+  const [step, setStep] = useState<"scan" | "submit" | "done">("scan")
+  const [period, setPeriod] = useState(
+    (PERMISSION_ACTION_MONTHS as readonly string[]).includes(defaultMonth)
+      ? defaultMonth
+      : PERMISSION_ACTION_MONTHS[PERMISSION_ACTION_MONTHS.length - 1]
+  )
+  const [amount, setAmount] = useState(String(HOA_MONTHLY_DUES_RATE))
+  const [paidAt, setPaidAt] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  )
+  const [proofRef, setProofRef] = useState("")
+  const [proofImage, setProofImage] = useState("")
+  const [notes, setNotes] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [submittedRef, setSubmittedRef] = useState("")
+
+  async function handleReceiptFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setError("")
+    try {
+      const compressed = await compressImageToDataUrl(file)
+      setProofImage(compressed)
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to process receipt image."
+      )
+    }
+  }
+
+  async function submitQrPaymentProof(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    if (!proofImage) {
+      setError("Please upload your GCash / Bank payment receipt screenshot.")
+      return
+    }
+    setBusy(true)
+    setError("")
+    try {
+      const res = await requestJson<{ success: boolean; reference_no: string }>(
+        "/api/residences",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            id: residence.id,
+            action: "submit_proof",
+            applicable_period: period,
+            period_from: period,
+            period_to: period,
+            amount: Number(amount) || HOA_MONTHLY_DUES_RATE,
+            amount_due: HOA_MONTHLY_DUES_RATE,
+            payment_channel: "Online Payment (GCash / QR Ph)",
+            paid_by: residence.ownership === "Tenant" ? "Tenant" : "Owner",
+            payer_name: residence.name,
+            paid_at: paidAt,
+            proof_reference: proofRef,
+            proof_image: proofImage,
+            notes: notes || "Paid via HOA QR Ph / GCash Scan",
+          }),
+        },
+        "Unable to submit payment proof."
+      )
+      setSubmittedRef(res.reference_no || proofRef)
+      setStep("done")
+      onPaid()
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to submit payment proof."
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent
+        showCloseButton={!busy}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <QrCode className="size-5 text-primary" />
+            Pay Online — Scan HOA QR Ph / GCash
+          </DialogTitle>
+          <DialogDescription>
+            Scan the official QR code directly with GCash, Maya, or any QR Ph
+            banking app (₱0 extra gateway fee), then submit your receipt for
+            Treasurer verification and Digital E-Receipt.
+          </DialogDescription>
+        </DialogHeader>
+
+        {step === "done" ? (
           <div className="space-y-4 text-xs">
             <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/30">
               <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
               <p className="mt-2 text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                Payment Verified &amp; Account Updated!
+                Payment Submitted for Treasurer Verification!
               </p>
               <p className="mt-1 text-muted-foreground">
-                Status: <strong>{completedReceipt.status}</strong> · E-Receipt:{" "}
+                Tracking Ref:{" "}
                 <span className="font-mono font-bold text-primary">
-                  {completedReceipt.receipt_no}
+                  {submittedRef}
                 </span>
               </p>
-              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                Gateway Ref: {completedReceipt.reference_no}
+              <p className="mt-1 text-muted-foreground">
+                Once the Treasurer verifies your receipt, your status will
+                automatically update to <strong>Paid</strong> and your{" "}
+                <strong>Official Digital E-Receipt</strong> will be issued.
               </p>
             </div>
             <div className="flex justify-end">
@@ -825,136 +1030,85 @@ export function PayOnlineDialog({
               </Button>
             </div>
           </div>
-        ) : sandboxSession ? (
+        ) : step === "scan" ? (
           <div className="space-y-4 text-xs">
-            <div className="rounded-xl border-2 border-primary/40 bg-muted/20 p-4">
-              <div className="flex items-center justify-between gap-2 border-b pb-2.5">
-                <span className="font-bold text-primary">
-                  {sandboxSession.method} Checkout
-                </span>
-                <Badge variant="secondary" className="text-[10px]">
-                  Sandbox Test Mode · PayMongo Ready
+            <div className="rounded-xl border bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-foreground">
+                    {residence.name}
+                  </p>
+                  <p className="font-mono text-[11px] text-muted-foreground">
+                    {residence.registration_no} · {residence.street} St.
+                  </p>
+                </div>
+                <Badge variant="secondary" className="font-mono">
+                  PHP {HOA_MONTHLY_DUES_RATE.toFixed(2)} / month
                 </Badge>
               </div>
-
-              <div className="my-4 flex flex-col items-center justify-center gap-2">
-                <div className="flex size-32 items-center justify-center rounded-xl border-2 border-dashed border-primary/50 bg-white p-3 text-slate-900 shadow-xs">
-                  <QrCode className="size-24 text-slate-900" />
-                </div>
-                <p className="font-mono text-[11px] text-muted-foreground">
-                  Ref: {sandboxSession.gateway_ref}
-                </p>
-              </div>
-
-              <dl className="space-y-1.5 border-t pt-3">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Merchant</dt>
-                  <dd className="font-semibold">UHVHAI Homeowners Assoc.</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Household</dt>
-                  <dd className="font-medium">{residence.name}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Billing Period</dt>
-                  <dd className="font-medium">
-                    {sandboxSession.applicable_period}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-t pt-2">
-                  <dt className="font-semibold text-foreground">Total Due</dt>
-                  <dd className="font-mono text-base font-bold text-primary">
-                    PHP{" "}
-                    {sandboxSession.amount.toLocaleString("en-PH", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </dd>
-                </div>
-              </dl>
             </div>
 
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <ShieldCheck className="size-4 shrink-0 text-primary" />
-              Test Mode: No real money is charged. Live PayMongo merchant keys
-              can be enabled anytime via environment configuration.
-            </p>
+            {qrConfig?.qr_image ? (
+              <div className="rounded-xl border-2 border-primary/40 bg-white p-4 text-center text-slate-900 shadow-xs">
+                <p className="text-xs font-bold tracking-wide text-emerald-700 uppercase">
+                  {qrConfig.channel_label}
+                </p>
+                <p className="mt-0.5 text-sm font-bold">
+                  {qrConfig.account_name}
+                </p>
+                {qrConfig.account_number && (
+                  <p className="font-mono text-xs text-slate-600">
+                    {qrConfig.account_number}
+                  </p>
+                )}
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+                <div className="my-3 flex justify-center">
+                  <img
+                    src={qrConfig.qr_image}
+                    alt="Official HOA Scannable QR Ph / GCash Code"
+                    className="max-h-72 w-auto rounded-lg border border-slate-200 object-contain"
+                  />
+                </div>
 
-            <div className="flex justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setSandboxSession(null)}
-              >
-                Back
+                <p className="mx-auto max-w-sm text-[11px] leading-relaxed text-slate-600">
+                  {qrConfig.instructions}
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-amber-400 bg-amber-50/60 p-5 text-center text-amber-950 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
+                <QrCode className="mx-auto mb-2 size-8 text-amber-600" />
+                <p className="font-semibold">
+                  Official HOA QR Ph Code Not Uploaded Yet
+                </p>
+                <p className="mt-1 text-[11px] opacity-85">
+                  Ask the HOA Admin / Treasurer to upload the scannable GCash or
+                  Bank QR Ph image via <strong>HOA QR Ph Setup</strong> in
+                  Payments &amp; Dues.
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Close
               </Button>
               <Button
                 type="button"
-                disabled={busy}
-                onClick={authorizeSandboxPayment}
+                onClick={() => setStep("submit")}
                 className="gap-1.5"
               >
-                <CheckCircle2 className="size-4" />
-                {busy ? "Verifying…" : "Authorize Test Payment"}
+                <Upload className="size-4" />
+                I&apos;ve Paid — Submit Reference &amp; Receipt
               </Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={startCheckout} className="grid gap-4">
-            <div className="rounded-lg border bg-muted/30 p-3 text-xs">
-              <p className="font-semibold text-foreground">{residence.name}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">
-                {residence.registration_no} · {residence.street} St.
-              </p>
-            </div>
-
-            <div className="grid gap-1.5">
-              <Label>Choose Payment Channel</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: "QR Ph", label: "QR Ph", sub: "Any Bank/E-Wallet" },
-                    { id: "GCash", label: "GCash", sub: "E-Wallet" },
-                    { id: "Maya", label: "Maya", sub: "E-Wallet" },
-                  ] as const
-                ).map((item) => {
-                  const selected = method === item.id
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setMethod(item.id)}
-                      className={`flex flex-col items-center rounded-lg border p-2.5 text-center transition-colors ${
-                        selected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "text-muted-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {item.id === "QR Ph" ? (
-                        <QrCode className="mb-1 size-4" />
-                      ) : item.id === "GCash" ? (
-                        <Smartphone className="mb-1 size-4" />
-                      ) : (
-                        <Wallet className="mb-1 size-4" />
-                      )}
-                      <span className="text-xs font-semibold">
-                        {item.label}
-                      </span>
-                      <span className="text-[10px] opacity-80">{item.sub}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
+          <form onSubmit={submitQrPaymentProof} className="grid gap-4 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label htmlFor="online-period">Billing Month</Label>
+                <Label htmlFor="qr-pay-period">Billing Month</Label>
                 <select
-                  id="online-period"
+                  id="qr-pay-period"
                   value={period}
                   onChange={(e) => setPeriod(e.target.value)}
                   disabled={busy}
@@ -968,9 +1122,9 @@ export function PayOnlineDialog({
                 </select>
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="online-amount">Amount (PHP)</Label>
+                <Label htmlFor="qr-pay-amount">Amount Sent (PHP)</Label>
                 <Input
-                  id="online-amount"
+                  id="qr-pay-amount"
                   type="number"
                   min={1}
                   step="0.01"
@@ -982,19 +1136,78 @@ export function PayOnlineDialog({
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="qr-pay-ref">GCash / Bank Reference No.</Label>
+                <Input
+                  id="qr-pay-ref"
+                  value={proofRef}
+                  onChange={(e) => setProofRef(e.target.value)}
+                  placeholder="e.g. 901234567890"
+                  disabled={busy}
+                  required
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="qr-pay-date">Date Paid</Label>
+                <Input
+                  id="qr-pay-date"
+                  type="date"
+                  value={paidAt}
+                  onChange={(e) => setPaidAt(e.target.value)}
+                  disabled={busy}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="qr-pay-file">
+                Upload GCash / Bank Receipt Screenshot
+              </Label>
+              <Input
+                id="qr-pay-file"
+                type="file"
+                accept="image/*"
+                onChange={handleReceiptFile}
+                disabled={busy}
+                required
+              />
+              {proofImage && (
+                <div className="mt-2 overflow-hidden rounded-lg border bg-muted/20 p-2">
+                  <img
+                    src={proofImage}
+                    alt="Receipt screenshot preview"
+                    className="mx-auto max-h-44 rounded object-contain"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="qr-pay-notes">Notes (Optional)</Label>
+              <Input
+                id="qr-pay-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Paid via GCash QR / BPI QR Ph"
+                disabled={busy}
+              />
+            </div>
+
             {error && <p className="text-sm text-destructive">{error}</p>}
 
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-between gap-2 border-t pt-3">
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={onClose}
+                onClick={() => setStep("scan")}
               >
-                Cancel
+                Back to QR Code
               </Button>
               <Button type="submit" disabled={busy}>
-                {busy ? "Opening checkout…" : `Proceed with ${method}`}
+                {busy ? "Submitting…" : "Submit for Verification"}
               </Button>
             </div>
           </form>

@@ -1,14 +1,22 @@
 import { Suspense } from "react"
+import { getAdminDatabase } from "@/lib/firebase-admin"
 import { requirePageAccess } from "@/lib/session"
 import { loadResidences } from "@/lib/workspace-data"
 import { PageHeading } from "@/components/workspace/page-heading"
+import type { HoaPaymentQrConfig } from "@/app/api/payments/qr-config/route"
 import { PaymentRecordPageClient } from "./client"
 
 export default async function PaymentRecordPage() {
   const session = await requirePageAccess("paymentRecord")
-  const allActiveResidences = (await loadResidences(session.role)).filter(
+  const [loadedResidences, qrSnap] = await Promise.all([
+    loadResidences(session.role),
+    getAdminDatabase().ref("hoa_payment_qr").get(),
+  ])
+  const allActiveResidences = loadedResidences.filter(
     (item) => item.is_deleted === 0
   )
+  const rawQr = qrSnap.val() as HoaPaymentQrConfig | null
+  const qrConfig = rawQr && rawQr.qr_image ? rawQr : null
 
   const residences =
     session.role === 5
@@ -30,6 +38,7 @@ export default async function PaymentRecordPage() {
           residences={residences}
           currentRole={session.role}
           permissions={session.permissions}
+          qrConfig={qrConfig}
         />
       </Suspense>
     </div>

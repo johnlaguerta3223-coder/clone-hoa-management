@@ -22,6 +22,7 @@ const paymentChannelEnum = z.enum([
   "Collector Terminal (Cash)",
   "Office Walk-in (Cash)",
   "Bank Deposit (Verification)",
+  "Online Payment (GCash / QR Ph)",
 ])
 const payerTypeEnum = z.enum(["Owner", "Tenant", "Representative"])
 

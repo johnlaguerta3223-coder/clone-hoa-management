@@ -65,10 +65,10 @@ export const MODULES = {
   announcements: {
     title: "Announcements",
     permission: "announcements",
-    group: "Management",
+    group: "Core Modules",
     description:
-      "Create and publish HOA community announcements for homeowners and officers.",
-    sidebar: false,
+      "Centralized HOA notices, monthly dues schedules, and payment-related announcements.",
+    sidebar: true,
   },
   "terms-and-conditions": {
     title: "Manage Terms and Conditions",

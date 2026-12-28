@@ -40,6 +40,7 @@ export const PAYMENT_CHANNELS = [
   "Collector Terminal (Cash)",
   "Office Walk-in (Cash)",
   "Bank Deposit (Verification)",
+  "Online Payment (GCash / QR Ph)",
 ] as const
 
 export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number]

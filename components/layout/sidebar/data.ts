@@ -5,6 +5,7 @@ import {
   House,
   CreditCard,
   FileBarChart2,
+  Megaphone,
   Wallet,
 } from "lucide-react"
 import {
@@ -34,15 +35,17 @@ export function sidebarNavigation(
       ...item,
       icon: item.href.includes("reports")
         ? FileBarChart2
-        : item.href.includes("profile")
-          ? UserRound
-          : item.href.includes("expenses")
-            ? Wallet
-            : item.href.includes("payment-record")
-              ? CreditCard
-              : item.href.includes("residence")
-                ? House
-                : Users,
+        : item.href.includes("announcements")
+          ? Megaphone
+          : item.href.includes("profile")
+            ? UserRound
+            : item.href.includes("expenses")
+              ? Wallet
+              : item.href.includes("payment-record")
+                ? CreditCard
+                : item.href.includes("residence")
+                  ? House
+                  : Users,
     })),
   ]
 }

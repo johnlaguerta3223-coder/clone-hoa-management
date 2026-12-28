@@ -2,10 +2,15 @@
 
 import { useState } from "react"
 import {
+  BellRing,
   CalendarPlus,
   CheckCircle2,
   FileImage,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
   Upload,
+  Wallet,
   XCircle,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -661,3 +666,491 @@ export function ValidatePaymentDialog({
     </Dialog>
   )
 }
+
+export function PayOnlineDialog({
+  residence,
+  onClose,
+  onPaid,
+}: {
+  residence: ResidenceRecord
+  onClose: () => void
+  onPaid: () => void
+}) {
+  const defaultMonth = currentBillingMonthLabel()
+  const [period, setPeriod] = useState(
+    (PERMISSION_ACTION_MONTHS as readonly string[]).includes(defaultMonth)
+      ? defaultMonth
+      : PERMISSION_ACTION_MONTHS[PERMISSION_ACTION_MONTHS.length - 1]
+  )
+  const [amount, setAmount] = useState(String(HOA_MONTHLY_DUES_RATE))
+  const [method, setMethod] = useState<"QR Ph" | "GCash" | "Maya">("QR Ph")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [sandboxSession, setSandboxSession] = useState<{
+    session_id: string
+    gateway_ref: string
+    method: string
+    amount: number
+    applicable_period: string
+  } | null>(null)
+  const [completedReceipt, setCompletedReceipt] = useState<{
+    receipt_no: string
+    reference_no: string
+    status: string
+  } | null>(null)
+
+  async function startCheckout(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError("")
+    try {
+      const res = await requestJson<{
+        mode: "paymongo" | "sandbox"
+        session_id: string
+        checkout_url?: string
+        gateway_ref: string
+        method?: string
+        amount?: number
+        applicable_period?: string
+      }>(
+        "/api/payments/online/checkout",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            residence_id: residence.id,
+            applicable_period: period,
+            amount: Number(amount) || HOA_MONTHLY_DUES_RATE,
+            method,
+          }),
+        },
+        "Unable to initialize online payment."
+      )
+
+      if (res.mode === "paymongo" && res.checkout_url) {
+        window.location.href = res.checkout_url
+        return
+      }
+
+      setSandboxSession({
+        session_id: res.session_id,
+        gateway_ref: res.gateway_ref,
+        method: res.method || method,
+        amount: res.amount ?? (Number(amount) || HOA_MONTHLY_DUES_RATE),
+        applicable_period: res.applicable_period || period,
+      })
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to initialize online payment."
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function authorizeSandboxPayment() {
+    if (!sandboxSession || busy) return
+    setBusy(true)
+    setError("")
+    try {
+      const res = await requestJson<{
+        success: boolean
+        receipt_no: string
+        reference_no: string
+        status: string
+      }>(
+        "/api/payments/online/confirm",
+        {
+          method: "POST",
+          body: JSON.stringify({ session_id: sandboxSession.session_id }),
+        },
+        "Unable to confirm online payment."
+      )
+      setCompletedReceipt({
+        receipt_no: res.receipt_no,
+        reference_no: res.reference_no,
+        status: res.status,
+      })
+      onPaid()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to confirm online payment."
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent
+        showCloseButton={!busy}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+      >
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <QrCode className="size-5 text-primary" />
+            Pay HOA Dues Online
+          </DialogTitle>
+          <DialogDescription>
+            Instant online settlement via QR Ph, GCash, or Maya. Your account
+            updates automatically with an Official Digital E-Receipt.
+          </DialogDescription>
+        </DialogHeader>
+
+        {completedReceipt ? (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/30">
+              <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
+              <p className="mt-2 text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                Payment Verified &amp; Account Updated!
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Status: <strong>{completedReceipt.status}</strong> · E-Receipt:{" "}
+                <span className="font-mono font-bold text-primary">
+                  {completedReceipt.receipt_no}
+                </span>
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                Gateway Ref: {completedReceipt.reference_no}
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" onClick={onClose}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : sandboxSession ? (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border-2 border-primary/40 bg-muted/20 p-4">
+              <div className="flex items-center justify-between gap-2 border-b pb-2.5">
+                <span className="font-bold text-primary">
+                  {sandboxSession.method} Checkout
+                </span>
+                <Badge variant="secondary" className="text-[10px]">
+                  Sandbox Test Mode · PayMongo Ready
+                </Badge>
+              </div>
+
+              <div className="my-4 flex flex-col items-center justify-center gap-2">
+                <div className="flex size-32 items-center justify-center rounded-xl border-2 border-dashed border-primary/50 bg-white p-3 text-slate-900 shadow-xs">
+                  <QrCode className="size-24 text-slate-900" />
+                </div>
+                <p className="font-mono text-[11px] text-muted-foreground">
+                  Ref: {sandboxSession.gateway_ref}
+                </p>
+              </div>
+
+              <dl className="space-y-1.5 border-t pt-3">
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Merchant</dt>
+                  <dd className="font-semibold">UHVHAI Homeowners Assoc.</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Household</dt>
+                  <dd className="font-medium">{residence.name}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Billing Period</dt>
+                  <dd className="font-medium">
+                    {sandboxSession.applicable_period}
+                  </dd>
+                </div>
+                <div className="flex justify-between border-t pt-2">
+                  <dt className="font-semibold text-foreground">Total Due</dt>
+                  <dd className="font-mono text-base font-bold text-primary">
+                    PHP{" "}
+                    {sandboxSession.amount.toLocaleString("en-PH", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <ShieldCheck className="size-4 shrink-0 text-primary" />
+              Test Mode: No real money is charged. Live PayMongo merchant keys
+              can be enabled anytime via environment configuration.
+            </p>
+
+            {error && <p className="text-sm text-destructive">{error}</p>}
+
+            <div className="flex justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setSandboxSession(null)}
+              >
+                Back
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={authorizeSandboxPayment}
+                className="gap-1.5"
+              >
+                <CheckCircle2 className="size-4" />
+                {busy ? "Verifying…" : "Authorize Test Payment"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={startCheckout} className="grid gap-4">
+            <div className="rounded-lg border bg-muted/30 p-3 text-xs">
+              <p className="font-semibold text-foreground">{residence.name}</p>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                {residence.registration_no} · {residence.street} St.
+              </p>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label>Choose Payment Channel</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: "QR Ph", label: "QR Ph", sub: "Any Bank/E-Wallet" },
+                    { id: "GCash", label: "GCash", sub: "E-Wallet" },
+                    { id: "Maya", label: "Maya", sub: "E-Wallet" },
+                  ] as const
+                ).map((item) => {
+                  const selected = method === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setMethod(item.id)}
+                      className={`flex flex-col items-center rounded-lg border p-2.5 text-center transition-colors ${
+                        selected
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {item.id === "QR Ph" ? (
+                        <QrCode className="mb-1 size-4" />
+                      ) : item.id === "GCash" ? (
+                        <Smartphone className="mb-1 size-4" />
+                      ) : (
+                        <Wallet className="mb-1 size-4" />
+                      )}
+                      <span className="text-xs font-semibold">
+                        {item.label}
+                      </span>
+                      <span className="text-[10px] opacity-80">{item.sub}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="online-period">Billing Month</Label>
+                <select
+                  id="online-period"
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                  disabled={busy}
+                  className="h-9 rounded-md border bg-background px-2.5 text-xs"
+                >
+                  {PERMISSION_ACTION_MONTHS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="online-amount">Amount (PHP)</Label>
+                <Input
+                  id="online-amount"
+                  type="number"
+                  min={1}
+                  step="0.01"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  disabled={busy}
+                  required
+                />
+              </div>
+            </div>
+
+            {error && <p className="text-sm text-destructive">{error}</p>}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Opening checkout…" : `Proceed with ${method}`}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function SendPaymentRemindersDialog({
+  onClose,
+  onSent,
+}: {
+  onClose: () => void
+  onSent: () => void
+}) {
+  const defaultMonth = currentBillingMonthLabel()
+  const [month, setMonth] = useState(
+    (PERMISSION_ACTION_MONTHS as readonly string[]).includes(defaultMonth)
+      ? defaultMonth
+      : PERMISSION_ACTION_MONTHS[PERMISSION_ACTION_MONTHS.length - 1]
+  )
+  const [dueDate, setDueDate] = useState(() => {
+    const now = new Date()
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+    return end.toISOString().slice(0, 10)
+  })
+  const [customMessage, setCustomMessage] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [result, setResult] = useState<{
+    reminded_count: number
+    skipped_paid: number
+    skipped_exempt: number
+  } | null>(null)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError("")
+    try {
+      const res = await requestJson<{
+        reminded_count: number
+        skipped_paid: number
+        skipped_exempt: number
+      }>(
+        "/api/billing/remind",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            month,
+            due_date: dueDate,
+            message: customMessage,
+          }),
+        },
+        "Unable to send payment reminders."
+      )
+      setResult(res)
+      onSent()
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to send payment reminders."
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent showCloseButton={!busy} className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <BellRing className="size-5 text-primary" />
+            Send Timely Payment Reminders
+          </DialogTitle>
+          <DialogDescription>
+            Dispatches centralized billing &amp; due date reminders to all
+            unpaid households for the selected billing month.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="rem-month">Billing Month</Label>
+              <select
+                id="rem-month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+                disabled={busy}
+                className="h-9 rounded-md border bg-background px-2.5 text-xs"
+              >
+                {PERMISSION_ACTION_MONTHS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="rem-due">Payment Due Date</Label>
+              <Input
+                id="rem-due"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                disabled={busy}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="rem-msg">Custom Note (Optional)</Label>
+            <Input
+              id="rem-msg"
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder="Leave blank to use default balance & due date reminder"
+              disabled={busy}
+            />
+          </div>
+
+          {result && (
+            <div className="rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+              <p className="font-semibold">
+                Reminders dispatched to {result.reminded_count} unpaid household
+                {result.reminded_count === 1 ? "" : "s"} for {month}.
+              </p>
+              <p className="mt-1 opacity-85">
+                Already paid (skipped): {result.skipped_paid} · Exempt skipped:{" "}
+                {result.skipped_exempt}
+              </p>
+            </div>
+          )}
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Close
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Sending…" : "Send Reminders"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

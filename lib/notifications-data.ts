@@ -86,6 +86,17 @@ export async function loadNotifications(
           generated_at?: number
         }
       >
+      reminders?: Record<
+        string,
+        {
+          month?: string
+          due_date?: string
+          balance?: number
+          message?: string
+          sent_by?: string
+          sent_at?: number
+        }
+      >
       payments?: Record<
         string,
         {
@@ -169,15 +180,26 @@ export async function loadNotifications(
       }
     }
 
-    // Auto-generated monthly dues billing notifications for Homeowner accounts
+    // Auto-generated monthly dues billing & officer reminders for Homeowner accounts
     if (session.role === 5 && isOwnResidence) {
       for (const [billId, bill] of Object.entries(res.bills ?? {})) {
         if (!bill || typeof bill !== "object" || !bill.month) continue
         add(
           `bill:${resId}:${billId}`,
           `Monthly Dues Statement — ${bill.month}`,
-          `Your ${bill.month} HOA dues (PHP ${Number(bill.amount_due ?? 150).toFixed(2)}) are now billed (due ${bill.due_date || "end of month"}). Upload proof of payment in Payments & Dues.`,
+          `Your ${bill.month} HOA dues (PHP ${Number(bill.amount_due ?? 150).toFixed(2)}) are now billed (due ${bill.due_date || "end of month"}). Pay online via GCash/QR Ph or upload proof of payment in Payments & Dues.`,
           Number(bill.generated_at ?? 0),
+          "/payment-record"
+        )
+      }
+      for (const [remId, rem] of Object.entries(res.reminders ?? {})) {
+        if (!rem || typeof rem !== "object" || !rem.month) continue
+        add(
+          `reminder:${resId}:${remId}`,
+          `Payment Due Reminder — ${rem.month} (Due ${rem.due_date || "Soon"})`,
+          rem.message ||
+            `Friendly reminder to settle your ${rem.month} HOA monthly dues.`,
+          Number(rem.sent_at ?? 0),
           "/payment-record"
         )
       }

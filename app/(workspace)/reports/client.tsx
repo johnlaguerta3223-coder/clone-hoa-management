@@ -186,7 +186,10 @@ export function ReportsClient({
       row.total += amt
       if (p.payment_channel === "Collector Terminal (Cash)") {
         row.collectorCash += amt
-      } else if (p.payment_channel === "Bank Deposit (Verification)") {
+      } else if (
+        p.payment_channel === "Bank Deposit (Verification)" ||
+        p.payment_channel === "Online Payment (GCash / QR Ph)"
+      ) {
         row.bankVerified += amt
       } else {
         row.officeCash += amt

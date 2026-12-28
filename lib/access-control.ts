@@ -36,7 +36,7 @@ export const PAGE_ACCESS = {
   collectorPayments: [1, 2, 3, 4],
   reports: [1, 2, 3, 4],
   expenses: [1, 2, 3],
-  announcements: [1, 2, 3],
+  announcements: [1, 2, 3, 4, 5],
   archiveResidence: [1, 2, 3],
   termsAndConditions: [1, 2],
   systemSettings: [1, 2],

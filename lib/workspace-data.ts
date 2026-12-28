@@ -201,7 +201,8 @@ function parsePayments(rawPayments: unknown): ResidencePaymentRecord[] {
           payment_channel:
             item.payment_channel === "Collector Terminal (Cash)" ||
             item.payment_channel === "Office Walk-in (Cash)" ||
-            item.payment_channel === "Bank Deposit (Verification)"
+            item.payment_channel === "Bank Deposit (Verification)" ||
+            item.payment_channel === "Online Payment (GCash / QR Ph)"
               ? item.payment_channel
               : item.source === "terminal"
                 ? "Collector Terminal (Cash)"

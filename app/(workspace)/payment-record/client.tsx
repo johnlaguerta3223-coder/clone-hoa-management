@@ -7,6 +7,7 @@ import {
   BellRing,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   CirclePlus,
   ClipboardList,
   Clock,
@@ -20,7 +21,6 @@ import {
   QrCode,
   Receipt,
   ShieldCheck,
-  Upload,
 } from "lucide-react"
 import { type ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/layout/data-table/datatable"
@@ -58,7 +58,6 @@ import {
   ManagePaymentQrDialog,
   PayOnlineDialog,
   SendPaymentRemindersDialog,
-  UploadProofOfPaymentDialog,
   ValidatePaymentDialog,
 } from "@/components/workspace/payment-dialogs"
 import type { HoaPaymentQrConfig } from "@/app/api/payments/qr-config/route"
@@ -152,7 +151,6 @@ export function PaymentRecordPageClient({
   const [generateOpen, setGenerateOpen] = useState(false)
   const [remindOpen, setRemindOpen] = useState(false)
   const [qrSetupOpen, setQrSetupOpen] = useState(false)
-  const [uploadProofOpen, setUploadProofOpen] = useState(false)
   const [payOnlineOpen, setPayOnlineOpen] = useState(false)
   const [onlineBanner, setOnlineBanner] = useState("")
   const [selectedResidenceForCreate, setSelectedResidenceForCreate] =
@@ -586,15 +584,7 @@ export function PaymentRecordPageClient({
               className="gap-1.5"
             >
               <QrCode className="size-4" />
-              Pay Online (GCash / QR Ph)
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setUploadProofOpen(true)}
-              className="gap-1.5"
-            >
-              <Upload className="size-4" />
-              Upload Proof of Payment
+              Pay Dues / Upload Receipt
             </Button>
           </div>
         </div>
@@ -613,53 +603,54 @@ export function PaymentRecordPageClient({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isFinanceOfficer && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setGenerateOpen(true)}
-                  className="gap-1.5"
-                >
-                  <CalendarPlus className="size-4 text-primary" />
-                  Auto-Generate Dues
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setRemindOpen(true)}
-                  className="gap-1.5"
-                >
-                  <BellRing className="size-4 text-primary" />
-                  Send Reminders
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setQrSetupOpen(true)}
-                  className="gap-1.5"
-                >
-                  <QrCode className="size-4 text-primary" />
-                  HOA QR Ph Setup
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1.5">
+                    Billing &amp; QR Tools
+                    <ChevronDown className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    Treasury &amp; Billing Actions
+                  </DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => setGenerateOpen(true)}>
+                      <CalendarPlus className="size-4 text-primary" />
+                      Auto-Generate Monthly Dues
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setRemindOpen(true)}>
+                      <BellRing className="size-4 text-primary" />
+                      Send Unpaid Reminders
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setQrSetupOpen(true)}>
+                      <QrCode className="size-4 text-primary" />
+                      HOA QR Ph / GCash Setup
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/collector-payments">
+                        <ClipboardList className="size-4" />
+                        Collector Daily List
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href="/collector-payments">
-                <ClipboardList className="size-4" />
-                Collector Daily List
-              </Link>
-            </Button>
-            <div className="rounded-lg border bg-primary/10 px-4 py-2 text-right">
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-                Verified Total Collected
-              </p>
-              <p className="font-mono text-xl font-black text-primary">
-                PHP{" "}
-                {totalPaidAmount.toLocaleString("en-PH", {
-                  minimumFractionDigits: 2,
-                })}
-              </p>
-            </div>
+            {canCreate && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!selectedResidenceForCreate && residences[0]?.id) {
+                    setSelectedResidenceForCreate(residences[0].id)
+                  }
+                  setCreateOpen(true)
+                }}
+                disabled={residences.length === 0}
+              >
+                <CirclePlus className="size-4" /> Record Payment
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -808,20 +799,6 @@ export function PaymentRecordPageClient({
             </Button>
           )}
         </div>
-
-        {canCreate && (
-          <Button
-            onClick={() => {
-              if (!selectedResidenceForCreate && residences[0]?.id) {
-                setSelectedResidenceForCreate(residences[0].id)
-              }
-              setCreateOpen(true)
-            }}
-            disabled={residences.length === 0}
-          >
-            <CirclePlus /> Create payment
-          </Button>
-        )}
       </div>
 
       {/* All Payments DataTable (Remittance Form Columns) */}
@@ -879,21 +856,6 @@ export function PaymentRecordPageClient({
                     className="gap-1.5"
                   >
                     <ShieldCheck className="size-4" /> Verify (Approve / Decline)
-                  </Button>
-                )}
-                {canCreate && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedResidenceForCreate(
-                        selectedPayment.residence_id
-                      )
-                      setCreateOpen(true)
-                    }}
-                  >
-                    <CirclePlus /> Add payment
                   </Button>
                 )}
                 {canEdit && (
@@ -1157,25 +1119,13 @@ export function PaymentRecordPageClient({
         />
       )}
 
-      {/* Pay Online — Scan Official HOA QR Ph / GCash Dialog */}
+      {/* Pay Online — Scan Official HOA QR Ph / GCash & Upload Proof Dialog */}
       {payOnlineOpen && myResidence && (
         <PayOnlineDialog
           residence={myResidence}
           qrConfig={qrConfig}
           onClose={() => setPayOnlineOpen(false)}
           onPaid={() => router.refresh()}
-        />
-      )}
-
-      {/* Upload Proof of Payment Dialog (Homeowner) */}
-      {uploadProofOpen && myResidence && (
-        <UploadProofOfPaymentDialog
-          residence={myResidence}
-          onClose={() => setUploadProofOpen(false)}
-          onUploaded={() => {
-            setUploadProofOpen(false)
-            router.refresh()
-          }}
         />
       )}
 

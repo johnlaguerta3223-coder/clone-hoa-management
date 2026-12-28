@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   LayoutDashboard,
   Users,
   UserRound,
@@ -33,19 +34,21 @@ export function sidebarNavigation(
       : []),
     ...navigationFor(accessRole, matrix).map((item) => ({
       ...item,
-      icon: item.href.includes("reports")
-        ? FileBarChart2
-        : item.href.includes("announcements")
-          ? Megaphone
-          : item.href.includes("profile")
-            ? UserRound
-            : item.href.includes("expenses")
-              ? Wallet
-              : item.href.includes("payment-record")
-                ? CreditCard
-                : item.href.includes("residence")
-                  ? House
-                  : Users,
+      icon: item.href.includes("collector-payments")
+        ? ClipboardList
+        : item.href.includes("reports")
+          ? FileBarChart2
+          : item.href.includes("announcements")
+            ? Megaphone
+            : item.href.includes("profile")
+              ? UserRound
+              : item.href.includes("expenses")
+                ? Wallet
+                : item.href.includes("payment-record")
+                  ? CreditCard
+                  : item.href.includes("residence")
+                    ? House
+                    : Users,
     })),
   ]
 }

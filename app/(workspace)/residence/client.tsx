@@ -9,6 +9,7 @@ import {
   Archive,
   Car,
   CheckCircle2,
+  ChevronDown,
   CirclePlus,
   CreditCard,
   Download,
@@ -1017,7 +1018,9 @@ function PaymentHistoryTable({
     useState<ResidencePaymentRecord | null>(null)
   const [logsPayment, setLogsPayment] =
     useState<ResidencePaymentRecord | null>(null)
-  const canApprove = currentRole <= 3 && canEdit
+  const isFinanceOfficer = currentRole === 1 || currentRole === 3
+  const canEditPayment = isFinanceOfficer && canEdit
+  const canApprove = isFinanceOfficer && canEdit
 
   async function approvePayment(paymentId: string) {
     if (approvingId) return
@@ -1130,7 +1133,7 @@ function PaymentHistoryTable({
                           <DropdownMenuLabel className="text-muted-foreground">
                             Menu
                           </DropdownMenuLabel>
-                          {canEdit && (
+                          {canEditPayment && (
                             <DropdownMenuItem
                               onClick={() => setEditingPayment(payment)}
                             >
@@ -2703,12 +2706,7 @@ function ResidenceRowActions({
             </DropdownMenuLabel>
             {canView && (
               <DropdownMenuItem onClick={() => setView(true)}>
-                <Eye /> View details
-              </DropdownMenuItem>
-            )}
-            {(canView || canCreatePayment) && (
-              <DropdownMenuItem onClick={() => setPaymentDialog(true)}>
-                <CreditCard /> Payment record
+                <Eye /> View details &amp; payments
               </DropdownMenuItem>
             )}
             {canEdit && (
@@ -3071,44 +3069,63 @@ export function ResidenceClient({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setQualityOpen(true)}
+          className="gap-1.5"
+        >
+          <Sparkles className="size-4 text-primary" />
+          AI Data Scan
+          {qualityReport.duplicatePairs.length +
+            qualityReport.incompleteRecords.length >
+            0 && (
+            <Badge variant="destructive" className="ml-1 text-[10px]">
+              {qualityReport.duplicatePairs.length +
+                qualityReport.incompleteRecords.length}
+            </Badge>
+          )}
+        </Button>
+
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setQualityOpen(true)}
-            className="gap-1.5"
-          >
-            <Sparkles className="size-4 text-primary" />
-            AI Duplicate &amp; Validation Scan
-            {qualityReport.duplicatePairs.length +
-              qualityReport.incompleteRecords.length >
-              0 && (
-              <Badge variant="destructive" className="ml-1 text-[10px]">
-                {qualityReport.duplicatePairs.length +
-                  qualityReport.incompleteRecords.length}
-              </Badge>
-            )}
-          </Button>
-          {currentRole <= 2 && (
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href="/archive-residence">
-                <Archive className="size-4" />
-                Archived Households
-              </Link>
+          {(permissions.canAdd || currentRole <= 2) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1.5">
+                  More Tools
+                  <ChevronDown className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  Household Tools
+                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  {permissions.canAdd && (
+                    <DropdownMenuItem onClick={() => setImportOpen(true)}>
+                      <FileUp className="size-4" />
+                      Import CSV / JSON
+                    </DropdownMenuItem>
+                  )}
+                  {currentRole <= 2 && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/archive-residence">
+                        <Archive className="size-4" />
+                        Archived Households
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {permissions.canAdd && (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <CirclePlus className="size-4" /> Add Household
             </Button>
           )}
         </div>
-
-        {permissions.canAdd && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <FileUp /> Import data
-            </Button>
-            <Button onClick={() => setCreateOpen(true)}>
-              <CirclePlus /> Add Household
-            </Button>
-          </div>
-        )}
       </div>
 
       <DataTable

@@ -525,37 +525,20 @@ export default async function DashboardPage() {
                     </p>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button asChild size="sm">
-                    <Link href="/residence">Open Household Masterlist</Link>
-                  </Button>
-                  <Button asChild size="sm" variant="outline">
-                    <Link href="/accounts">Provision Homeowner Account</Link>
-                  </Button>
-                  <Button asChild size="sm" variant="outline">
-                    <Link href="/archive-residence">Archived Households</Link>
-                  </Button>
-                </div>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-sm font-semibold">
-                      Centralized HOA Announcements
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      {activeAnnouncements.length} published notice
-                      {activeAnnouncements.length === 1 ? "" : "s"} visible to
-                      homeowners &amp; collectors
-                    </CardDescription>
-                  </div>
-                  <Button asChild size="xs" variant="outline">
-                    <Link href="/announcements">Manage</Link>
-                  </Button>
+                <div>
+                  <CardTitle className="text-sm font-semibold">
+                    Centralized HOA Announcements
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {activeAnnouncements.length} published notice
+                    {activeAnnouncements.length === 1 ? "" : "s"} visible to
+                    homeowners &amp; collectors
+                  </CardDescription>
                 </div>
               </CardHeader>
               <CardContent>
@@ -780,26 +763,16 @@ export default async function DashboardPage() {
 
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-semibold">
-                    Collection vs. Target &amp; Monthly Expenses
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Target: PHP{" "}
-                    {HOA_TARGET_MONTHLY_COLLECTION.toLocaleString("en-PH")}/mo (
-                    {HOA_TARGET_HOUSEHOLDS.toLocaleString()} lots) · Expenses:
-                    PHP {totalMonthlyExpenses.toLocaleString("en-PH")}/mo
-                  </CardDescription>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button asChild size="xs" variant="outline">
-                    <Link href="/expenses">Expenses</Link>
-                  </Button>
-                  <Button asChild size="xs" variant="default">
-                    <Link href="/reports">Full Report</Link>
-                  </Button>
-                </div>
+              <div>
+                <CardTitle className="text-sm font-semibold">
+                  Collection vs. Target &amp; Monthly Expenses
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Target: PHP{" "}
+                  {HOA_TARGET_MONTHLY_COLLECTION.toLocaleString("en-PH")}/mo (
+                  {HOA_TARGET_HOUSEHOLDS.toLocaleString()} lots) · Expenses: PHP{" "}
+                  {totalMonthlyExpenses.toLocaleString("en-PH")}/mo
+                </CardDescription>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1196,21 +1169,19 @@ export default async function DashboardPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-border/80 bg-card p-4">
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                Quick Actions
+              <p className="text-xs font-semibold tracking-wider text-emerald-800 uppercase dark:text-emerald-300">
+                Paid This Month
               </p>
-              <CreditCard className="size-4 text-primary" />
+              <CheckCircle2 className="size-4 text-emerald-600" />
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button asChild size="sm">
-                <Link href="/collector-payments">Record Collection</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <Link href="/reports">Daily Summary</Link>
-              </Button>
-            </div>
+            <p className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+              {paidThisMonthCount}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Households settled for {currentBillingMonth}
+            </p>
           </div>
         </div>
       ) : null}

@@ -49,7 +49,7 @@ export const MODULES = {
   "collector-payments": {
     title: "Collector Daily List",
     permission: "collectorPayments",
-    group: "Management",
+    group: "Core Modules",
     description:
       "Daily collector field payment recording and unpaid household tracking.",
     sidebar: false,
@@ -89,7 +89,7 @@ export const MODULES = {
     permission: "profile",
     group: "Account",
     description: "Your account information.",
-    sidebar: true,
+    sidebar: false,
   },
 } as const satisfies Record<
   string,
@@ -110,10 +110,12 @@ export function isWorkspaceModule(value: string): value is WorkspaceModule {
 
 export function navigationFor(role: AccessRole, matrix?: PermissionMatrix) {
   return Object.entries(MODULES)
-    .filter(
-      ([, item]) =>
-        item.sidebar && canAccess(role, item.permission, "page", matrix)
-    )
+    .filter(([key, item]) => {
+      // Collectors get direct 1-click access to Collector Daily List in the sidebar
+      const showInSidebar =
+        item.sidebar || (key === "collector-payments" && role === 4)
+      return showInSidebar && canAccess(role, item.permission, "page", matrix)
+    })
     .map(([key, item]) => ({ ...item, href: `/${key}` }))
 }
 

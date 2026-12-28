@@ -56,8 +56,8 @@ export function UserBanner({
             pendingPaymentsCount > 1 ? "s" : ""
           } waiting for your verification · Manage dues, QR Ph, expenses, and financial reports.`
         : "Treasury & Collections · Monitor monthly dues collection, operating expenses, and consolidated financial summaries."
-    buttonLabel = pendingPaymentsCount > 0 ? "Verify Payments" : "Financial Reports"
-    buttonHref = pendingPaymentsCount > 0 ? "/payment-record" : "/reports"
+    buttonLabel = pendingPaymentsCount > 0 ? "Verify Pending Payments" : "Payments & Dues"
+    buttonHref = "/payment-record"
   } else if (role === 4) {
     headline = `Hello Collector ${firstName}!`
     summaryLine =
@@ -66,12 +66,12 @@ export function UserBanner({
             unpaidCount > 1 ? "s" : ""
           } with unpaid dues · ${pendingPaymentsCount} pending Treasurer verification.`
         : "All assigned households are up to date."
-    buttonLabel = "Record Payments"
+    buttonLabel = "Record Collections"
     buttonHref = "/collector-payments"
   } else if (role === 5) {
     summaryLine =
-      "Check your monthly dues balance, upload proof of payment, download E-Receipts, and view HOA expense transparency."
-    buttonLabel = "My Payments & Dues"
+      "Check your monthly dues balance, pay via QR Ph / GCash, download E-Receipts, and view HOA expense transparency."
+    buttonLabel = "Pay Dues & Receipts"
     buttonHref = "/payment-record"
   }
 

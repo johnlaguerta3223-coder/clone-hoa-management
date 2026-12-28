@@ -560,10 +560,7 @@ export function ReportsClient({
             </p>
             <CardDescription className="mt-1 text-xs">
               {expenses.length} active expense line item
-              {expenses.length === 1 ? "" : "s"} ·{" "}
-              <Link href="/expenses" className="text-primary underline">
-                Manage
-              </Link>
+              {expenses.length === 1 ? "" : "s"}
             </CardDescription>
           </CardContent>
         </Card>
